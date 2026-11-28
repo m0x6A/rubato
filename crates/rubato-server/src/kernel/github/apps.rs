@@ -325,6 +325,20 @@ impl GitHubApi for Uncovered {
     ) -> anyhow::Result<Vec<rubato_protocol::pulls::CheckRun>> {
         self.no()
     }
+    async fn workflow_runs(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<super::ActionsPage<super::RunInfo>, super::RunsError> {
+        Ok(self.no()?)
+    }
+    async fn run_jobs(
+        &self,
+        _: &str,
+        _: u64,
+    ) -> Result<super::ActionsPage<super::JobInfo>, super::RunsError> {
+        Ok(self.no()?)
+    }
     async fn rate_limit(&self) -> anyhow::Result<(u64, u64)> {
         self.no()
     }

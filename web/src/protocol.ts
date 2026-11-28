@@ -518,6 +518,10 @@ why: string
  */
 export type PullState = ("open" | "closed" | "merged")
 /**
+ * Where a [`PullRuns`] answer came from.
+ */
+export type RunsSource = ("actions" | "checks")
+/**
  * The owner answers a request (`POST` `routes::ROOM_REQUEST`), or its asker withdraws it.
  */
 export type RequestAnswer = ("accept" | "decline" | "withdraw")
@@ -726,6 +730,7 @@ Progress?: Progress
 ProposeResponse?: ProposeResponse
 PullDetail?: PullDetail
 PullRequestState?: PullRequestState
+PullRuns?: PullRuns
 PurgeReport?: PurgeReport
 QueueOrder?: QueueOrder
 QueueRequest?: QueueRequest
@@ -3224,6 +3229,82 @@ author: string
  */
 state: string
 submitted_at: string
+}
+/**
+ * A pull request's workflow runs at its head (`GET` [`routes::PULL_RUNS`], ADR 0091), read
+ * from GitHub when someone looks and kept in memory. Facts shown beside an issue; never an
+ * input to progress.
+ */
+export interface PullRuns {
+/**
+ * There is more than was read: a full page, or more runs needing their jobs than are read.
+ */
+cut?: boolean
+/**
+ * The head the runs are of.
+ */
+head_sha: string
+number: number
+/**
+ * When GitHub was read for this answer.
+ */
+read_at: string
+repo: string
+/**
+ * Failed first, then unfinished, then the rest; by name inside each.
+ */
+runs?: WorkflowRun[]
+source: RunsSource
+}
+/**
+ * One workflow run at a pull request's head; with [`RunsSource::Checks`], one check run.
+ */
+export interface WorkflowRun {
+/**
+ * Absent for a run that passed, one whose jobs were not read, and with the checks source.
+ */
+at?: (RunPoint | null)
+/**
+ * 1 unless the run was run again.
+ */
+attempt: number
+/**
+ * `success`, `failure`, `cancelled`, … once completed.
+ */
+conclusion?: (string | null)
+/**
+ * The workflow's name; the check's name when the source is checks.
+ */
+name: string
+/**
+ * `queued`, `in_progress` or `completed`, as GitHub says.
+ */
+status: string
+url: string
+}
+/**
+ * The place in a workflow run a reader should look (ADR 0091): the job and step it failed
+ * at, or the ones it is on.
+ */
+export interface RunPoint {
+job: string
+/**
+ * Other jobs of the run that failed too.
+ */
+more_failed?: number
+/**
+ * Absent when GitHub has not listed the job's steps yet, or the job only waits.
+ */
+step?: (string | null)
+/**
+ * The step's number as GitHub counts them, from 1.
+ */
+step_number?: (number | null)
+steps_total?: (number | null)
+/**
+ * The job on GitHub.
+ */
+url: string
 }
 /**
  * What a purge of a detached installation deletes (`purged` false: a count, nothing was

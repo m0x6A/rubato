@@ -111,7 +111,7 @@ pub use progress::{
 };
 pub use pulls::{
     MergeMethod, MergeOffer, MergeRequest, MergeResponse, MergeState, OpenPull, PlanGate,
-    PullDetail, PullState, RepoPulls,
+    PullDetail, PullRuns, PullState, RepoPulls, RunPoint, RunsSource, WorkflowRun,
 };
 pub use queue::{QueueOrder, QueueRequest, QueuedIssue};
 pub use room::{

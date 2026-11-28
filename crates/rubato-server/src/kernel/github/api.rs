@@ -111,6 +111,12 @@ pub fn excerpt(s: &str, max: usize) -> String {
     s[..end].to_owned()
 }
 
+/// A workflow, job or step name as Rubato shows it: at most
+/// [`rubato_protocol::pulls::RUN_NAME_MAX`] bytes.
+pub fn excerpt_name(s: &str) -> String {
+    excerpt(s, rubato_protocol::pulls::RUN_NAME_MAX)
+}
+
 /// A repo's open issues, pull requests left out. `truncated` when the listing hit the cap.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OpenIssues {
@@ -210,6 +216,140 @@ pub enum MergeError {
     Unknown(String),
 }
 
+/// One workflow run at a commit (`GET …/actions/runs?head_sha=`, ADR 0091).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunInfo {
+    pub id: u64,
+    /// The workflow's name.
+    pub name: String,
+    /// `queued`, `in_progress`, `completed`, … as GitHub says.
+    pub status: String,
+    pub conclusion: Option<String>,
+    pub url: String,
+    pub attempt: u32,
+}
+
+/// One step of a job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepInfo {
+    pub name: String,
+    pub status: String,
+    pub conclusion: Option<String>,
+    /// GitHub's number of the step, from 1.
+    pub number: u32,
+}
+
+/// One job of a run's newest attempt, with the steps GitHub lists for it so far.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobInfo {
+    pub name: String,
+    pub status: String,
+    pub conclusion: Option<String>,
+    pub url: String,
+    pub steps: Vec<StepInfo>,
+}
+
+/// One page of something about Actions; `full` when the page was full, so there may be more.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ActionsPage<T> {
+    pub items: Vec<T>,
+    pub full: bool,
+}
+
+/// How a read of Actions failed. `NotPermitted` is only GitHub's "Resource not accessible by
+/// integration": the installation lacks *Actions: read*. A rate limit answers 403 too, and is
+/// `Other` (ADR 0091).
+#[derive(Debug, thiserror::Error)]
+pub enum RunsError {
+    #[error("the installation may not read Actions")]
+    NotPermitted,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+/// GitHub's message to an installation that lacks the permission a call needs.
+pub const NOT_ACCESSIBLE: &str = "Resource not accessible by integration";
+
+fn runs_error(e: octocrab::Error) -> RunsError {
+    match &e {
+        octocrab::Error::GitHub { source, .. }
+            if source.status_code.as_u16() == 403 && source.message.contains(NOT_ACCESSIBLE) =>
+        {
+            RunsError::NotPermitted
+        }
+        _ => RunsError::Other(e.into()),
+    }
+}
+
+fn text_of(v: &serde_json::Value, key: &str) -> Option<String> {
+    v.get(key).and_then(|s| s.as_str()).map(str::to_owned)
+}
+
+/// From `GET …/actions/runs?head_sha=`.
+pub fn runs_from_page(v: &serde_json::Value, per_page: usize) -> ActionsPage<RunInfo> {
+    let items: Vec<RunInfo> = v
+        .get("workflow_runs")
+        .and_then(|c| c.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|r| {
+            Some(RunInfo {
+                id: r.get("id")?.as_u64()?,
+                name: text_of(r, "name")
+                    .or_else(|| text_of(r, "display_title"))
+                    .unwrap_or_default(),
+                status: text_of(r, "status")?,
+                conclusion: text_of(r, "conclusion"),
+                url: text_of(r, "html_url").unwrap_or_default(),
+                attempt: r.get("run_attempt").and_then(|a| a.as_u64()).unwrap_or(1) as u32,
+            })
+        })
+        .collect();
+    ActionsPage {
+        full: items.len() >= per_page,
+        items,
+    }
+}
+
+/// From `GET …/actions/runs/{id}/jobs?filter=latest`.
+pub fn jobs_from_page(v: &serde_json::Value, per_page: usize) -> ActionsPage<JobInfo> {
+    let items: Vec<JobInfo> = v
+        .get("jobs")
+        .and_then(|c| c.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|j| {
+            Some(JobInfo {
+                name: text_of(j, "name")?,
+                status: text_of(j, "status")?,
+                conclusion: text_of(j, "conclusion"),
+                url: text_of(j, "html_url").unwrap_or_default(),
+                steps: j
+                    .get("steps")
+                    .and_then(|s| s.as_array())
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|s| {
+                        Some(StepInfo {
+                            name: text_of(s, "name")?,
+                            status: text_of(s, "status")?,
+                            conclusion: text_of(s, "conclusion"),
+                            number: s.get("number")?.as_u64()? as u32,
+                        })
+                    })
+                    .collect(),
+            })
+        })
+        .collect();
+    ActionsPage {
+        full: items.len() >= per_page,
+        items,
+    }
+}
+
 /// One page of changed files per view (design 82 A3).
 pub const FILES_PER_PAGE: usize = rubato_protocol::pulls::FILES_PER_PAGE_HINT;
 
@@ -298,6 +438,26 @@ pub trait GitHubApi: Send + Sync {
         _sha: &str,
     ) -> Result<Vec<rubato_protocol::pulls::CheckRun>> {
         Ok(Vec::new())
+    }
+    /// One page of workflow runs at `sha` (ADR 0091). Needs *Actions: read*.
+    async fn workflow_runs(
+        &self,
+        _repo: &str,
+        _sha: &str,
+    ) -> std::result::Result<ActionsPage<RunInfo>, RunsError> {
+        Err(RunsError::Other(anyhow::anyhow!(
+            "workflow runs are not read here"
+        )))
+    }
+    /// One page of the jobs of run `run`'s newest attempt, with their steps (ADR 0091).
+    async fn run_jobs(
+        &self,
+        _repo: &str,
+        _run: u64,
+    ) -> std::result::Result<ActionsPage<JobInfo>, RunsError> {
+        Err(RunsError::Other(anyhow::anyhow!(
+            "workflow jobs are not read here"
+        )))
     }
     /// The person's permission on the repo and the merge methods it allows, read with their
     /// user-to-server token (ADR 0033). Retries off, as every call as the person.
@@ -1182,6 +1342,45 @@ impl GitHubApi for Octo {
         Ok(check_runs_from_page(&v))
     }
 
+    #[tracing::instrument(name = GITHUB_CALL, skip(self), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "actions_runs"))]
+    async fn workflow_runs(
+        &self,
+        repo: &str,
+        sha: &str,
+    ) -> std::result::Result<ActionsPage<RunInfo>, RunsError> {
+        count_call("actions_runs", 1);
+        let (o, r) = split_repo(repo)?;
+        if !sha.chars().all(|c| c.is_ascii_hexdigit()) || sha.is_empty() {
+            return Err(RunsError::Other(anyhow::anyhow!("not a commit sha")));
+        }
+        let per = rubato_protocol::pulls::RUNS_PER_PAGE;
+        let route = format!("/repos/{o}/{r}/actions/runs?head_sha={sha}&per_page={per}");
+        let v: serde_json::Value = self
+            .client
+            .get(route, None::<&()>)
+            .await
+            .map_err(runs_error)?;
+        Ok(runs_from_page(&v, per))
+    }
+
+    #[tracing::instrument(name = GITHUB_CALL, skip(self), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "actions_jobs"))]
+    async fn run_jobs(
+        &self,
+        repo: &str,
+        run: u64,
+    ) -> std::result::Result<ActionsPage<JobInfo>, RunsError> {
+        count_call("actions_jobs", 1);
+        let (o, r) = split_repo(repo)?;
+        let per = rubato_protocol::pulls::RUNS_PER_PAGE;
+        let route = format!("/repos/{o}/{r}/actions/runs/{run}/jobs?filter=latest&per_page={per}");
+        let v: serde_json::Value = self
+            .client
+            .get(route, None::<&()>)
+            .await
+            .map_err(runs_error)?;
+        Ok(jobs_from_page(&v, per))
+    }
+
     #[tracing::instrument(name = GITHUB_CALL, skip(self, token), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "repo"))]
     async fn repo_as(&self, token: &str, repo: &str) -> Result<RepoAccess> {
         count_call("repo", 1);
@@ -1944,6 +2143,71 @@ mod tests {
         assert_eq!(a.methods, [MergeMethod::Merge, MergeMethod::Squash]);
         assert!(!access_from_repo(&json!({})).push);
         println!("checked 5 page shapes");
+    }
+
+    /// Recorded shapes of `GET …/actions/runs?head_sha=` and `…/runs/{id}/jobs` (ADR 0091),
+    /// cut to the fields read.
+    #[test]
+    fn actions_pages_parse() {
+        let runs = serde_json::json!({"total_count": 2, "workflow_runs": [
+            {"id": 30433642, "name": "ci", "status": "in_progress", "conclusion": null,
+             "html_url": "https://github.com/o/r/actions/runs/30433642", "run_attempt": 2, "event": "pull_request"},
+            {"id": 30433643, "name": null, "display_title": "Deploy", "status": "completed", "conclusion": "failure",
+             "html_url": "https://github.com/o/r/actions/runs/30433643"},
+            {"name": "no id", "status": "queued"}
+        ]});
+        let page = runs_from_page(&runs, 30);
+        assert!(!page.full);
+        assert_eq!(page.items.len(), 2, "a run with no id is left out");
+        assert_eq!(
+            (
+                page.items[0].id,
+                page.items[0].name.as_str(),
+                page.items[0].attempt,
+                page.items[0].conclusion.as_deref()
+            ),
+            (30433642, "ci", 2, None)
+        );
+        assert_eq!(
+            (page.items[1].name.as_str(), page.items[1].attempt),
+            ("Deploy", 1)
+        );
+        assert!(
+            runs_from_page(&runs, 2).full,
+            "a full page may have more behind it"
+        );
+        let jobs = serde_json::json!({"total_count": 1, "jobs": [
+            {"id": 399444496, "run_id": 30433642, "name": "test", "status": "in_progress", "conclusion": null,
+             "html_url": "https://github.com/o/r/actions/runs/30433642/job/399444496",
+             "steps": [
+                {"name": "Set up job", "status": "completed", "conclusion": "success", "number": 1},
+                {"name": "cargo test", "status": "in_progress", "conclusion": null, "number": 2},
+                {"name": "no number", "status": "queued"}
+             ]},
+            {"id": 399444497, "name": "queued job", "status": "queued", "conclusion": null}
+        ]});
+        let page = jobs_from_page(&jobs, 30);
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(
+            page.items[0].steps.len(),
+            2,
+            "a step with no number is left out"
+        );
+        assert_eq!(
+            (
+                page.items[0].steps[1].name.as_str(),
+                page.items[0].steps[1].number,
+                page.items[0].steps[1].status.as_str()
+            ),
+            ("cargo test", 2, "in_progress")
+        );
+        assert!(page.items[1].steps.is_empty());
+        assert!(runs_from_page(&serde_json::json!({}), 30).items.is_empty());
+        assert!(
+            jobs_from_page(&serde_json::json!({"jobs": "x"}), 30)
+                .items
+                .is_empty()
+        );
     }
 
     #[test]
