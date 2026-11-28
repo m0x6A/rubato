@@ -119,7 +119,7 @@ describe("the shell (issue #357)", () => {
     // This stub serves no settings: the view says so instead of drawing an empty form.
     expect(await within(view).findByRole("alert")).toHaveTextContent("The settings could not be read");
 
-    fireEvent.click(within(view).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(view).getByRole("button", { name: "← Back" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Configure workspace" })).toBeNull());
     expect(location.hash).toBe("#/repos");
     expect(screen.getByTestId("body")).not.toHaveAttribute("data-page");

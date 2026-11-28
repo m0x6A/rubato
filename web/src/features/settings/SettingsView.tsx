@@ -120,7 +120,7 @@ export function SettingsView({ overview, onClose, onChanged, onNotice }: Props) 
         <header>
           <h2>Configure workspace</h2>
           <button type="button" onClick={onClose}>
-            Close
+            ← Back
           </button>
         </header>
         <p role="alert" className="settings-error">
@@ -140,7 +140,7 @@ export function SettingsView({ overview, onClose, onChanged, onNotice }: Props) 
         <header>
           <h2>Configure workspace</h2>
           <button type="button" onClick={onClose}>
-            Close
+            ← Back
           </button>
         </header>
         <p className="muted">Loading the settings…</p>
@@ -231,7 +231,7 @@ export function SettingsView({ overview, onClose, onChanged, onNotice }: Props) 
         <h2>Configure workspace</h2>
         <span className="kind mono">{workspace}</span>
         <button type="button" onClick={onClose}>
-          Close
+          ← Back
         </button>
       </header>
       <form onSubmit={(e) => void submit(e)} aria-label="Workspace settings">

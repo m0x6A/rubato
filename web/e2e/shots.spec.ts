@@ -192,6 +192,62 @@ const SURFACES: { name: string; setup: (page: Page) => Promise<void> }[] = [
       await expect(page.locator(".draft-panel")).toBeVisible();
     },
   },
+  // Issue #357: the views that have an address of their own.
+  {
+    name: "issue-plan",
+    setup: async (page) => {
+      await page.goto("/#/issues/m0x6A/rubato/914/plan");
+      await expect(page.getByTestId("where-it-fits")).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  {
+    name: "issues-not-pinned",
+    setup: async (page) => {
+      await page.goto("/#/issues/not-pinned");
+      await expect(page.getByTestId("backlog")).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "repo-view",
+    setup: async (page) => {
+      await page.goto("/#/repos/m0x6A/rubato");
+      await expect(page.getByTestId("repo-view")).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "pair-companion",
+    setup: async (page) => {
+      await page.goto("/#/companions/pair");
+      await expect(page.getByTestId("pair-companion")).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "territory",
+    setup: async (page) => {
+      await routeOverview(page, ghostTraffic);
+      await page.goto("/#/map/territory");
+      await expect(page.getByTestId("discrepancies")).toContainText("Add as a part");
+      await expect(page.getByTestId("ghost-shop/checkout")).toBeVisible();
+    },
+  },
+  {
+    name: "settings-page",
+    setup: async (page) => {
+      await page.goto("/#/settings");
+      await expect(page.getByTestId("settings").getByLabel("Name")).toBeVisible();
+    },
+  },
+  {
+    name: "workspace-menu",
+    setup: async (page) => {
+      await ready(page);
+      await page.getByTestId("workspace-menu").getByRole("button").first().click();
+      await expect(page.getByTestId("map-version")).toBeVisible();
+    },
+  },
 ];
 
 test.describe("screenshots", () => {
