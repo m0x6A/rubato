@@ -22,6 +22,9 @@ export type IssueSection = "overview" | "plan" | "room" | "sessions" | "pr";
 /** Which plans the board shows: those of open issues, or the finished ones. Also where a plan was opened from. */
 export type PlanList = "plans" | "plans-done";
 
+/** Where an issue was opened from, when not from the issue list: then that is its way up. */
+export type IssueFrom = PlanList | "status";
+
 export type View =
   | { view: "issues"; list: IssueList }
   /** The inspector of the part or seam selected on the map. */
@@ -31,7 +34,7 @@ export type View =
   /** The shared draft of the map: edit mode. */
   | { view: "draft" }
   /** `from`: the board the issue was opened from, which is then its way up. */
-  | { view: "issue"; issue: IssueRef; section: IssueSection; from: PlanList | null }
+  | { view: "issue"; issue: IssueRef; section: IssueSection; from: IssueFrom | null }
   | { view: "new-issue"; at: MapRef | null }
   | { view: "plans"; list: PlanList }
   | { view: "companions" }
@@ -40,7 +43,10 @@ export type View =
   | { view: "repos" }
   /** One repository the map names: `owner/name`. */
   | { view: "repo"; repo: string }
-  | { view: "pull"; repo: string; number: number }
+  /** `from`: opened from the Status view, which is then its way up; else its repo is. */
+  | { view: "pull"; repo: string; number: number; from: "status" | null }
+  /** Every open issue with its pull requests and the workflow step each is on (issue #373). */
+  | { view: "status" }
   | { view: "findings" }
   | { view: "settings" }
   | { view: "workspaces" }
@@ -61,7 +67,7 @@ const LISTS: Record<string, IssueList> = { "not-pinned": "not-pinned", done: "do
 /** The names a board goes by in `?from=`. */
 /** The path of the board's finished plans: `/plans/done`. */
 const BOARD_DONE = "done";
-const BOARDS: Record<string, PlanList> = { plans: "plans", "plans-done": "plans-done" };
+const BOARDS: Record<string, IssueFrom> = { plans: "plans", "plans-done": "plans-done", status: "status" };
 
 /** The sections of an issue's view that have a path of their own. */
 const SECTIONS: Record<string, IssueSection> = { plan: "plan", room: "room", sessions: "sessions", pr: "pr" };
@@ -166,7 +172,11 @@ export function parseRoute(hash: string): Route {
     }
     case "pulls": {
       const pull = parseIssue(a, b, c);
-      return pull && d === undefined ? { view: "pull", repo: pull.repo, number: pull.number, sel } : notFound;
+      const asked = params.get("from");
+      if (asked !== null && asked !== "status") {
+        return notFound;
+      }
+      return pull && d === undefined ? { view: "pull", repo: pull.repo, number: pull.number, from: asked, sel } : notFound;
     }
     case "map":
       if (a === "territory" && b === undefined) {
@@ -185,6 +195,7 @@ export function parseRoute(hash: string): Route {
     case "findings":
     case "members":
     case "operator":
+    case "status":
       return only ? { view: head, sel } : notFound;
     default:
       return notFound;
@@ -228,6 +239,9 @@ export function formatRoute(route: Route): string {
       break;
     case "pull":
       path = `/pulls/${route.repo}/${route.number}`;
+      if (route.from) {
+        params.set("from", route.from);
+      }
       break;
     case "plans":
       path = route.list === "plans" ? "/plans" : `/plans/${BOARD_DONE}`;
@@ -266,6 +280,9 @@ export function sameView(a: Route, b: Route): boolean {
 export function parentOf(route: Route): Route | null {
   switch (route.view) {
     case "issue":
+      if (route.from === "status") {
+        return { view: "status", sel: route.sel };
+      }
       if (route.from) {
         return { view: "plans", list: route.from, sel: route.sel };
       }
@@ -285,7 +302,7 @@ export function parentOf(route: Route): Route | null {
     case "pair":
       return { view: "companions", sel: route.sel };
     case "pull":
-      return { view: "repo", repo: route.repo, sel: route.sel };
+      return route.from ? { view: "status", sel: route.sel } : { view: "repo", repo: route.repo, sel: route.sel };
     case "plans":
       if (route.sel) {
         return { ...route, sel: null };

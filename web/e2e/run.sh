@@ -60,6 +60,14 @@ g switch -q -c e2e/pull-base
 g switch -q -c issue/917-pull
 echo "merged from Rubato" > "$SEED/PULL.md"
 g add -A && g commit -q -m "a change to merge from Rubato"
+# Issue #373: two pull requests with workflow runs ("runs" in fixtures/pulls.json), one failed and
+# one in progress, for the Status view. Each on a branch of its own off e2e/pull-base.
+for b in status-red status-running; do
+  g switch -q e2e/pull-base
+  g switch -q -c "e2e/$b"
+  echo "$b" > "$SEED/STATUS.md"
+  g add -A && g commit -q -m "a change for the Status view: $b"
+done
 g switch -q main
 git clone -q --bare "$SEED" "$TMP/rubato.git"
 

@@ -1,10 +1,12 @@
-import type { MergeRequest, MergeResponse, PullDetail } from "../../protocol.ts";
+import type { MergeRequest, MergeResponse, PullDetail, PullRuns } from "../../protocol.ts";
 import { ApiError, failureText, request } from "../../shared/api.ts";
 import { scoped } from "../../shared/workspace.ts";
 
 /** A pull request's view and the merge, both map-scoped (ADR 0049). */
 export const pullsApi = {
   view: (repo: string, number: number) => request<PullDetail>("GET", scoped(`/api/pulls/${repo.split("/").map(encodeURIComponent).join("/")}/${number}`)),
+  /** The workflow runs at an open pull request's head, read on demand (ADR 0091). */
+  runs: (repo: string, number: number) => request<PullRuns>("GET", scoped(`/api/pulls/${repo.split("/").map(encodeURIComponent).join("/")}/${number}/runs`)),
   merge: (req: MergeRequest) => request<MergeResponse>("POST", scoped("/api/pulls/merge"), req),
 };
 
