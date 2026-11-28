@@ -65,6 +65,7 @@ test("By repo boxes each repo's parts, and the Repos tab says what each repo pro
   await page.getByTestId("repo-open-m0x6A/rubato").click();
   const provides = page.getByTestId("provides-m0x6A/rubato");
   await expect(provides).toContainText(`${owned.length} parts`);
+  await provides.locator("summary").click();
   await expect(provides.getByText(owned[0]!.id, { exact: true })).toBeVisible();
 });
 
@@ -459,7 +460,7 @@ test("queue an issue on a paired companion and start it", { tag: ["@queue.queue-
 
   // Alice's lane is there for everyone to see, with no controls for me, and takes no drop.
   const aliceLane = page.locator('[data-testid^="lane-"][aria-label^="alice\'s companion"]').last();
-  await expect(aliceLane).toContainText("Nothing queued.");
+  await expect(aliceLane.locator('[data-testid^="queued-"]')).toHaveCount(0);
   const refused = await page.request.post("/api/t/default/queue", { data: { issue: { repo: "m0x6A/rubato", number: 9 }, companion_id: (await aliceLane.getAttribute("data-testid"))!.replace("lane-", "") } });
   expect(refused.status()).toBe(403);
 
@@ -480,7 +481,7 @@ test("queue an issue on a paired companion and start it", { tag: ["@queue.queue-
   await expect.poll(() => commands.length).toBe(2);
   answer(3, { outcome: "started", session_id: crypto.randomUUID(), worktree: "/w", tmux_session: "s" });
   await expect(myLane.getByTestId("queued-9")).toHaveCount(0);
-  await expect(myLane).toContainText("Nothing queued.");
+  await expect(myLane.locator('[data-testid^="queued-"]')).toHaveCount(0);
   alice.close();
   mine.close();
 });

@@ -121,9 +121,17 @@ test("an issue's header offers one next step for where it stands", { tag: ["@iss
   await expect(next.getByTestId("next-step").getByRole("button", { name: "Pin m0x6A/rubato#915 to…" })).toBeVisible();
   await expect(page.locator('[data-testid="issue-detail"] .issue-head').locator('.primary, [data-testid="next-step"]')).toHaveCount(1);
 
-  // #912 is pinned by its Map: line; with no companion paired, pairing one is the step.
+  // #912 is pinned by its Map: line. What it offers depends on this person's companions, and
+  // other tests pair and connect one for a moment: with none paired, pairing is the step; with
+  // one paired and not connected nothing in the browser starts it; with one connected, Start.
   await page.goto("/#/issues/m0x6A/rubato/912");
-  await expect(next).toHaveAttribute("data-next", "pair");
-  await next.getByRole("button", { name: "Pair a companion" }).click();
-  await expect(page).toHaveURL(/#\/companions\/pair$/);
+  await expect(next).toHaveAttribute("data-next", /^(pair|none|start)$/);
+  const kind = await next.getAttribute("data-next");
+  const primaries = page.locator('[data-testid="issue-detail"] .issue-head').locator('.primary, [data-testid="next-step"]');
+  await expect(primaries).toHaveCount(kind === "none" ? 0 : 1);
+  if (kind === "pair") {
+    await next.getByRole("button", { name: "Pair a companion" }).click();
+    await expect(page).toHaveURL(/#\/companions\/pair$/);
+  }
+  console.log(`next step: checked 2 issues (pin, then ${kind})`);
 });

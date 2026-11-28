@@ -730,13 +730,6 @@ export function App() {
           {/* The map explains what is selected; an open issue takes the panel instead. */}
           {/* With a part or seam selected, its inspector offers "New issue here…" instead. */}
           {overview && list && !selection && <TeamTrack issues={openIssues(overview)} />}
-          {overview && route.view === "issues" && route.list === "open" && !selection && liveMap(overview.map.map).nodes[0] && (
-            <p className="new-issue-start">
-              <button type="button" data-testid="new-issue-start" onClick={() => go({ view: "new-issue", at: null })}>
-                New issue…
-              </button>
-            </p>
-          )}
           {overview && newIssueAt && (
             <NewIssueForm
               key={newIssueAt.at ? `${newIssueAt.at.kind}:${newIssueAt.at.id}` : "anywhere"}
@@ -770,6 +763,7 @@ export function App() {
               onOpen={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
               onPin={onPin}
               onQueue={onQueue}
+              onNew={route.view === "issues" && !selection && liveMap(overview.map.map).nodes[0] ? () => go({ view: "new-issue", at: null }) : undefined}
             />
           )}
           {overview && route.view === "issue" && selected && (

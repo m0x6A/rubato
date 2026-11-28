@@ -947,3 +947,21 @@ body:has(.login) { background-color: var(--canvas); background-image: radial-gra
 /* The map draft's view (issue #357): the changes, one next step, the rest behind More. */
 .draft-more > .pin-menu > button { padding: 4px 10px; min-height: 28px; font-size: 13px; }
 .draft-panel .edit-hint { margin: 0; font-size: 12px; color: var(--chip-ink); }
+
+/* A quieter panel (issue #357): what a view is for comes first; what explains or details it is
+   one press away, and an empty part of a view says nothing. */
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.list-head .new-issue-start { padding: 4px 10px; min-height: 28px; }
+details.how > summary, details.fold > summary, details.graph-shared > summary { cursor: pointer; font-size: 12px; width: fit-content; }
+details.how > summary { color: var(--muted); }
+details.how p { margin: 4px 0 0; }
+details.fold > summary { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 4px 0; }
+details.fold[open] > summary { color: var(--ink); }
+.issue-section[data-section="overview"] .issue-row { border: 0; padding: 2px 0; background: none; }
+.issue-section[data-section="overview"] .issue-row button { padding: 0 8px; min-height: 24px; font-size: 12px; }
+.lane-empty { margin: 4px 0 0; }
+.repo-work h3 { margin: 12px 0 4px; }
+/* The lists' switch keeps each name and its count on one line; New issue drops under it when the panel is narrow. */
+.list-head { flex-wrap: wrap; }
+.list-head .lens button, .list-head .new-issue-start { white-space: nowrap; }
+.list-head .lens button { padding-left: 8px; padding-right: 8px; }

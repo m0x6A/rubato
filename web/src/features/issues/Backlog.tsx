@@ -84,7 +84,9 @@ export function Backlog({ backlog, map, onPin, lanes = [], queue = [], onQueue, 
 
   return (
     <section className="backlog" data-testid="backlog" aria-labelledby="backlog-heading">
-      <h3 id="backlog-heading">Not pinned ({all.length})</h3>
+      <h3 id="backlog-heading" className="sr-only">
+        Not pinned ({all.length})
+      </h3>
       {repos.length === 0 ? (
         <p className="muted">The map names no repository, so there are no open issues to list. Give a part a repo in the system map.</p>
       ) : (

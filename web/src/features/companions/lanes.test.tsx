@@ -108,7 +108,10 @@ describe("companion lanes (S13)", () => {
     const row = within(lane(MINE)).getByTestId("lane-session");
     expect(row).toHaveTextContent("no issue (branch scratch)");
     expect(row).toHaveTextContent("idle");
-    expect(lane(ALICE)).toHaveTextContent("No session reported.");
+    // A lane with nothing on it says one word, and no empty headings (issue #357).
+    expect(within(lane(ALICE)).getByTestId("lane-empty")).toHaveTextContent(/^Idle\.$/);
+    expect(within(lane(ALICE)).queryByRole("heading", { level: 4 })).toBeNull();
+    expect(within(lane(MINE)).getByTestId("lane-empty")).toHaveTextContent("Drag an issue here to queue it.");
   });
 });
 

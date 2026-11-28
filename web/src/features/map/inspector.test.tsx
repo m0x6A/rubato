@@ -31,8 +31,14 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     expect(box).toHaveTextContent("One per server, holding one or more tenants");
     expect(within(box).getByRole("link", { name: /m0x6A\/rubato · crates\/rubato-server/ })).toHaveAttribute("href", "https://github.com/m0x6A/rubato/tree/HEAD/crates/rubato-server");
     // In and out, from the team's own map: the overview goes out to web, pins come in.
-    const receives = within(box).getByRole("heading", { name: "Receives" }).nextElementSibling as HTMLElement;
-    const sends = within(box).getByRole("heading", { name: "Sends" }).nextElementSibling as HTMLElement;
+    // What crosses each seam is long: folded, with its count, one press away (issue #357).
+    const receives = within(box).getByTestId("inspector-receives") as HTMLDetailsElement;
+    const sends = within(box).getByTestId("inspector-sends") as HTMLDetailsElement;
+    expect(receives.open).toBe(false);
+    expect(receives.querySelector("summary")).toHaveTextContent(/^Receives \(\d+\)$/);
+    expect(sends.querySelector("summary")).toHaveTextContent(/^Sends \(\d+\)$/);
+    // Where it sits comes before what crosses it.
+    expect(within(box).getByRole("heading", { name: "Depends on" }).compareDocumentPosition(receives) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(receives).toHaveTextContent("PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073) from web over web-server");
     expect(sends).toHaveTextContent(/Overview of one tenant \(ADR 0087\): map, issues.* to web over web-server/);
     expect(sends).toHaveTextContent("LaunchCommand, for the paired user only; a lead, or a worker its lead asked for, behind the orchestrator flag (ADR 0072) to rubato-companion over companion-server");
@@ -70,8 +76,9 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     expect(box).toHaveTextContent("rubato-server is woken when it breaks");
     expect(box).toHaveTextContent("REST and websocket; TS types generated from the protocol schema");
     expect(box).toHaveTextContent("generated web/src/protocol.ts diffed in CI");
-    const flows = within(box).getByRole("heading", { name: "Flows" }).nextElementSibling as HTMLElement;
-    expect(within(flows).getAllByRole("listitem")).toHaveLength(4);
+    const flows = within(box).getByTestId("inspector-flows") as HTMLDetailsElement;
+    expect(flows.querySelector("summary")).toHaveTextContent("Flows (4)");
+    expect(flows.querySelectorAll("li")).toHaveLength(4);
     expect(flows).toHaveTextContent("control WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room: rubato-server → web");
     expect(box).toHaveTextContent("m0x6A/rubato#48: rubato.layout.writes on panel Layout writes, wakes rubato-server");
     expect(box).toHaveTextContent("m0x6A/rubato#51 Pin by drag Planned");

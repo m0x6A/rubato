@@ -30,7 +30,20 @@ describe("review and approval on the issue (ADR 0027)", () => {
     const box = screen.getByTestId("plan-signals");
     expect(within(box).getByTestId("plan-review")).toHaveTextContent("reviewed (full, passed after fixes)");
     expect(within(box).getByTestId("plan-approval")).toHaveTextContent("approved by teammate current version");
-    expect(box).toHaveTextContent("at least every 5 minutes");
+    // How an approval comes about is for a plan that has none; with one, the standing is all there is.
+    expect(box.querySelector("details.how")).toBeNull();
+  });
+
+  it("a plan nobody approved says so in two words, with how it is done one press away (issue #357)", () => {
+    show({ review }, true);
+    const line = screen.getByTestId("plan-approval");
+    const how = line.querySelector("details.how") as HTMLDetailsElement;
+    expect(how.open).toBe(false);
+    expect(how.querySelector("summary")).toHaveTextContent("How a plan is approved");
+    expect(how).toHaveTextContent("Accept plan above, or a team member comments Approved: plan <sha> on the issue");
+    expect(how).toHaveTextContent("at least every 5 minutes");
+    // Outside the fold: the standing only.
+    expect([...line.childNodes].filter((n) => n !== how).map((n) => n.textContent).join("")).toBe("not approved yet");
   });
 
   it("says an approval names an earlier version, and on which branch", () => {
