@@ -62,10 +62,10 @@ function Row({ issue, overview, done, onOpen }: { issue: IssueSummary; overview:
 function Column({ name, note, testid, empty, issues, ...row }: { name: string; note: string; testid: string; empty: string; issues: IssueSummary[]; overview: Overview; done: boolean; onOpen: (i: IssueRef) => void }) {
   return (
     <section className="plan-column">
-      <h3>
+      {/* What the column holds is said on demand: the heading and its count are enough to read the board. */}
+      <h3 title={note}>
         {name} ({issues.length})
       </h3>
-      <p className="muted">{note}</p>
       <ul className="plain" data-testid={testid}>
         {issues.map((i) => (
           <Row key={issueKey(i.issue)} issue={i} {...row} />

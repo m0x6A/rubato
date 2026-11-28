@@ -97,16 +97,22 @@ test("connected repos list the map's repo", { tag: "@repos.lists-map-repo" }, as
 // Issue #333 (ADR 0084): the e2e server runs with RUBATO_CONTEXT_GRAPH=1 and builds the graph of
 // the seeded repository at start, from a real `git archive`. The Repos tab says where that graph
 // stands: the head it was built at, when a tick last found it current, and its size.
-test("the Repos tab says how fresh each repository's context graph is", { tag: "@repos.context-graph-age" }, async ({ page }) => {
+test("Repos says how fresh each context graph source is: one line while current, each source one press away", { tag: "@repos.context-graph-age" }, async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("tab-repos").click();
-  const line = page.getByTestId("graph-m0x6A/rubato");
-  // The first build runs right after start; the page is told when it lands.
-  await expect(line).toHaveAttribute("data-state", "current", { timeout: 60_000 });
-  await expect(line).toHaveText(/^context graph: [0-9a-f]{7} · checked \d+[smh] ago · [\d,]+ nodes$/);
-  // The workspace's map and pins, and the team's shared facts, each once above the repositories.
+  // The workspace's map and pins, and the team's shared facts: one quiet line above the repositories
+  // while both are current (the first build runs right after start), each with its age when opened.
+  const shared = page.getByTestId("graph-shared");
+  await expect(shared.locator("summary")).toHaveText("Context graph: current", { timeout: 60_000 });
+  await shared.locator("summary").click();
   await expect(page.getByTestId("graph-workspace/default/default")).toContainText(/map [0-9a-f]{7} · checked/);
   await expect(page.getByTestId("graph-team")).toContainText(/checked \d+[smh] ago/);
+  // A repository's own source is in the repository's view.
+  await expect(page.getByTestId("graph-m0x6A/rubato")).toHaveCount(0);
+  await page.getByTestId("repo-open-m0x6A/rubato").click();
+  const line = page.getByTestId("graph-m0x6A/rubato");
+  await expect(line).toHaveAttribute("data-state", "current", { timeout: 60_000 });
+  await expect(line).toHaveText(/^context graph: [0-9a-f]{7} · checked \d+[smh] ago · [\d,]+ nodes$/);
 });
 
 // Issue #283: Accept plan says what it did, on the row. The dev server keeps no tokens and has no

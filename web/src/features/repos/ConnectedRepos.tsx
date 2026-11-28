@@ -44,7 +44,7 @@ export function RackUnit({ repo: r, max, provides, graph, regenSecs, now, onOpen
       </div>
       {r.unattributed > 0 && <span className="badge approval-stale">{r.unattributed} not tied to an issue</span>}
       {graph && <GraphLine name={r.repo} source={graph} regenSecs={regenSecs ?? 900} now={now} />}
-      {provides && <Provides repo={r.repo} f={provides} open={!onOpen} />}
+      {provides && <Provides repo={r.repo} f={provides} />}
     </div>
   );
 }
@@ -71,11 +71,15 @@ export function SharedGraphLines({ graph, workspace, now }: { graph: GraphOvervi
   if (!graph || (!ws && !team)) {
     return null;
   }
+  // One quiet line while both are current; open, and said, when one is not.
+  const states = [ws, team].flatMap((s) => (s ? [graphLine(s, graph.regen_secs, now).state] : []));
+  const fine = states.every((s) => s === "current");
   return (
-    <div className="graph-shared" data-testid="graph-shared">
-      {ws && <GraphLine name={ws.source} source={ws} regenSecs={graph.regen_secs} now={now} label="context graph, this workspace's map and pins" />}
-      {team && <GraphLine name="team" source={team} regenSecs={graph.regen_secs} now={now} label="context graph, the team's issues, plans and pull requests" />}
-    </div>
+    <details className="graph-shared" data-testid="graph-shared" open={!fine}>
+      <summary className={fine ? "muted" : "warn"}>{fine ? "Context graph: current" : "Context graph: needs a look"}</summary>
+      {ws && <GraphLine name={ws.source} source={ws} regenSecs={graph.regen_secs} now={now} label="this workspace's map and pins" />}
+      {team && <GraphLine name="team" source={team} regenSecs={graph.regen_secs} now={now} label="the team's issues, plans and pull requests" />}
+    </details>
   );
 }
 
@@ -165,12 +169,11 @@ export function ConnectedRepos({ overview, onOpenRepo }: { overview: Overview; o
   const loose = (overview.unpinned_sessions ?? []).filter((s) => s.status !== "ended");
   return (
     <section data-testid="connected-repos">
-      <h3>Connected repos</h3>
       <SharedGraphLines graph={overview.graph} workspace={overview.workspace ?? "default"} />
       <ul className="plain racks">
         {repos.map((r) => (
           <li key={r.repo}>
-            <RackUnit repo={r} max={max} graph={graphOf(overview.graph, r.repo)} regenSecs={overview.graph?.regen_secs} onOpen={() => onOpenRepo(r.repo)} />
+            <RackUnit repo={r} max={max} onOpen={() => onOpenRepo(r.repo)} />
           </li>
         ))}
         {repos.length === 0 && <li className="muted">The map names no repos.</li>}

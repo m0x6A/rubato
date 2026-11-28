@@ -24,6 +24,8 @@ interface Props {
   onPin: (issue: IssueRef, target: MapRef) => void;
   /** Queue an issue on one of the caller's own companions. Without it no "Queue on…" is offered. */
   onQueue?: ((issue: IssueRef, companionId: string) => void) | undefined;
+  /** Write a new issue; offered beside the lists' switch. */
+  onNew?: (() => void) | undefined;
 }
 
 const ORDER = ["blocked", "unknown", "building", "designing", "designed", "started", "in_review", "planned", "done"] as const;
@@ -40,7 +42,7 @@ export function notPinned(overview: Overview): number {
  * map yet) and Done. A row says where the issue stands; what else can be done with it shows when
  * the row is pointed at or focused, and dragging a row onto the map or a lane still works.
  */
-export function IssueList({ overview, me, list, onList, selection, onClearSelection, onOpen, onPin, onQueue }: Props) {
+export function IssueList({ overview, me, list, onList, selection, onClearSelection, onOpen, onPin, onQueue, onNew }: Props) {
   // The name of this workspace, when there are several: what "counts in" is told apart from.
   const hereName = (overview.workspaces ?? []).find((w) => w.id === overview.workspace)?.name;
   const lanes = onQueue ? ownLanes(overview, me) : [];
@@ -63,10 +65,17 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
           <span className="muted">pinned to {selection.kind === "seam" ? "seam" : "part"}</span> <strong>{selection.id}</strong> <button onClick={onClearSelection}>show all</button>
         </p>
       )}
-      <div className="lens view-switch" role="group" aria-label="Which issues to list">
-        {segment("open", "Open", open.length)}
-        {segment("not-pinned", "Not pinned", notPinned(overview))}
-        {segment("done", "Done", done.length)}
+      <div className="list-head">
+        <div className="lens view-switch" role="group" aria-label="Which issues to list">
+          {segment("open", "Open", open.length)}
+          {segment("not-pinned", "Not pinned", notPinned(overview))}
+          {segment("done", "Done", done.length)}
+        </div>
+        {onNew && (
+          <button type="button" className="new-issue-start" data-testid="new-issue-start" onClick={onNew}>
+            New issue…
+          </button>
+        )}
       </div>
       {list === "not-pinned" ? (
         <Backlog backlog={overview.backlog} map={overview.map.map} onPin={onPin} lanes={lanes} queue={overview.queue ?? []} onQueue={onQueue} listedAbove={new Set(allOpen.map((i) => issueKey(i.issue)))} />

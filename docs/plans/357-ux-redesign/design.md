@@ -471,3 +471,19 @@ Where the stack differs from the sections above, the stack is what holds.
 | The operator's Purge and the session's Stop on `Confirm` (§3) | not done | Purge reads a count first; Stop arms in place |
 | Part cards and seam chips reduced (§7, Q1) | not done | waits for the answer to Q1 |
 | `pnpm scenarios check --base origin/main` in CI (§12) | the flag exists; the workflow step is not added | the session's token may not change workflow files |
+
+## 16. A quieter panel
+
+After the stack was built, Mattias found the right panel still too cluttered. Each view had one
+job, but several were wordy inside it. One more pass, by the same rule (what the view is for
+comes first; what explains or details it is one press away; an empty part says nothing):
+
+| View | Was | Now |
+| --- | --- | --- |
+| Issue, Overview | three paragraphs on how approval works; a boxed row per pin | "not approved yet", with "How a plan is approved" folded; pins as plain lines |
+| Issue list | the track, New issue and the switch on three rows; "Not pinned (5)" as a heading under its own segment | New issue beside the switch; the heading is for screen readers only |
+| Plans board | a sentence under each column heading | the heading's title |
+| Companions | "Sessions" and "Queue" headings with a sentence each on every lane, also when empty | sessions without a heading; "Queue (n)" only with something queued; an empty lane says "Idle." or, on your own, "Drag an issue here to queue it." |
+| Repos | a heading repeating the nav; two context-graph lines; a graph line on every rack | one line, "Context graph: current", open with each source's age when one is not; a repo's own source is in its view |
+| A repo | what it provides, open: a wall of text above its pull requests | folded to its line of counts |
+| Inspector | Receives and Sends lists before where the part sits | Depends on and Depended on by first; Receives (n), Sends (n) and a seam's Flows (n) folded |

@@ -7,7 +7,7 @@ export function PlanSignals({ issue }: { issue: IssueSummary }) {
   const { review, approval } = issue;
   return (
     <div data-testid="plan-signals">
-      <h3 style={{ marginTop: 12 }}>Review and approval</h3>
+      <h3>Review and approval</h3>
       <ul className="plain">
         <li data-testid="plan-review">
           {review ? (
@@ -43,13 +43,19 @@ export function PlanSignals({ issue }: { issue: IssueSummary }) {
               </span>
             </>
           ) : (
-            <span className="muted">
-              not approved yet: Accept plan above, or a team member comments <code>Approved: plan &lt;sha&gt;</code> on the issue
-            </span>
+            <>
+              <span className="muted">not approved yet</span>
+              {/* How an approval comes about is for the first time; the standing is for every time. */}
+              <details className="how">
+                <summary>How a plan is approved</summary>
+                <p className="muted">
+                  Accept plan above, or a team member comments <code>Approved: plan &lt;sha&gt;</code> on the issue. Read from the issue&apos;s comments by team members, at least every 5 minutes, so an approval can take that long to show.
+                </p>
+              </details>
+            </>
           )}
         </li>
       </ul>
-      <p className="muted">Read from the issue&apos;s comments by team members, at least every 5 minutes, so an approval can take that long to show.</p>
     </div>
   );
 }

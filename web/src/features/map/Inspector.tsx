@@ -174,8 +174,14 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
         </dl>
         <h3>Touching it now</h3>
         <TouchingNow touching={x.touching} onSelectIssue={onSelectIssue} />
-        <h3>Flows</h3>
-        {x.flows.length ? <SeamFlows flows={x.flows} onSelect={onSelect} /> : <p className="gap">What crosses this seam is {NOT_DESCRIBED}.</p>}
+        {x.flows.length ? (
+          <details className="fold" data-testid="inspector-flows">
+            <summary>Flows ({x.flows.length})</summary>
+            <SeamFlows flows={x.flows} onSelect={onSelect} />
+          </details>
+        ) : (
+          <p className="gap">What crosses this seam is {NOT_DESCRIBED}.</p>
+        )}
         <SeamTrafficRows traffic={overview.traffic ?? undefined} findings={overview.findings} seam={s} />
         <h3>If it breaks at 3 am</h3>
         {x.oRows.length ? (
@@ -214,22 +220,6 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
       )}
       <h3>Touching it now</h3>
       <TouchingNow touching={x.touching} onSelectIssue={onSelectIssue} />
-      <h3>Receives</h3>
-      <FlowList lines={x.incoming} direction="from" onSelect={onSelect} />
-      <h3>Sends</h3>
-      <FlowList lines={x.outgoing} direction="to" onSelect={onSelect} />
-      {x.seamsWithoutFlows.length > 0 && (
-        <p className="gap">
-          What crosses{" "}
-          {x.seamsWithoutFlows.map((id, i) => (
-            <span key={id}>
-              {i > 0 && ", "}
-              <Ref target={{ kind: "seam", id }} onSelect={onSelect} />
-            </span>
-          ))}{" "}
-          is {NOT_DESCRIBED}.
-        </p>
-      )}
       <h3>Depends on</h3>
       {x.dependsOn.length ? (
         <ul className="plain">
@@ -253,6 +243,27 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
         </ul>
       ) : (
         <p className="muted">Nothing on the map.</p>
+      )}
+      {/* Who it depends on and who depends on it are short and say where it sits; what crosses each seam is long, and one press away. */}
+      <details className="fold" data-testid="inspector-receives">
+        <summary>Receives ({x.incoming.length})</summary>
+        <FlowList lines={x.incoming} direction="from" onSelect={onSelect} />
+      </details>
+      <details className="fold" data-testid="inspector-sends">
+        <summary>Sends ({x.outgoing.length})</summary>
+        <FlowList lines={x.outgoing} direction="to" onSelect={onSelect} />
+      </details>
+      {x.seamsWithoutFlows.length > 0 && (
+        <p className="gap">
+          What crosses{" "}
+          {x.seamsWithoutFlows.map((id, i) => (
+            <span key={id}>
+              {i > 0 && ", "}
+              <Ref target={{ kind: "seam", id }} onSelect={onSelect} />
+            </span>
+          ))}{" "}
+          is {NOT_DESCRIBED}.
+        </p>
       )}
     </section>
   );

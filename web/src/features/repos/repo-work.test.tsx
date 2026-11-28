@@ -55,12 +55,13 @@ describe("the repos, and one repo (issue #357)", () => {
     expect(opened).toEqual(["m0x6A/rubato"]);
   });
 
-  it("a repo's view holds its pull requests, its issues and what it provides, open to read", () => {
+  it("a repo's view holds its pull requests, its issues and what it provides, folded to a line of counts", () => {
     render(<RepoView overview={ov()} repo="M0X6A/rubato" onBack={() => {}} onOpenPull={() => {}} />);
     const view = screen.getByTestId("repo-view");
     expect(within(view).getByTestId("pull-row-5")).toBeInTheDocument();
     expect(within(view).getByTestId("repo-issue-82")).toBeInTheDocument();
-    expect(within(view).getByTestId("provides-m0x6A/rubato")).toHaveAttribute("open");
+    expect(within(view).getByTestId("provides-m0x6A/rubato")).not.toHaveAttribute("open");
+    expect(within(view).getByTestId("provides-m0x6A/rubato").querySelector("summary")).toHaveTextContent(/parts · owns/);
     // In its own view the name is a name, not a way to where the person already is.
     expect(within(view).queryByTestId("repo-open-m0x6A/rubato")).toBeNull();
   });

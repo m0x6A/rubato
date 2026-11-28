@@ -178,11 +178,8 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
       {over === "no" && <p className="warn" role="status">{c.revoked_at ? "This companion is revoked: it takes no issues." : `This is ${c.user}'s companion: you can queue issues only on your own.`}</p>}
       {over === "yes" && <p className="drop-hint">Drop to queue here</p>}
 
-      <h4>Sessions</h4>
-      {sessions.length === 0 ? (
-        <p className="muted">No session reported.</p>
-      ) : (
-        <ul className="plain">
+      {sessions.length === 0 ? null : (
+        <ul className="plain" aria-label={`Sessions on ${c.hostname}`}>
           {sessions.map((s, i) => {
             const status = shownStatus(s);
             const part = s.launch_id ? fleet.get(s.launch_id) : undefined;
@@ -216,11 +213,20 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
         </ul>
       )}
 
-      <h4>Queue{queue.length ? ` (${queue.length})` : ""}</h4>
+      {queue.length > 0 && <h4>Queue ({queue.length})</h4>}
       {queue.length === 0 ? (
-        <p className="muted">{takes ? "Nothing queued. Drag an issue here, or use Queue on… on an issue." : "Nothing queued."}</p>
+        // An empty lane says one thing, and only where something can be done about it.
+        takes ? (
+          <p className="muted lane-empty" data-testid="lane-empty">
+            {sessions.length === 0 ? "Idle. " : ""}Drag an issue here to queue it.
+          </p>
+        ) : sessions.length === 0 ? (
+          <p className="muted lane-empty" data-testid="lane-empty">
+            Idle.
+          </p>
+        ) : null
       ) : (
-        <ol className="plain">
+        <ol className="plain" aria-label={`Queue on ${c.hostname}`}>
           {queue.map((q, i) => {
             const key = issueKey(q.issue);
             const tracked = issues.find((x) => sameIssue(x.issue, q.issue));
