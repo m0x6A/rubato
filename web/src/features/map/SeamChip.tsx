@@ -43,28 +43,16 @@ export function SeamChip({ seam, selected, onSelect, onPin, draft, traffic }: Pr
       {draft && ` · ${draft.state === "added" ? "draft" : draft.state === "changed" ? "changed in draft" : "removed in draft"} · ${draft.author}`}
       {plans > 0 && <span className="count">{`${plans} plan${plans === 1 ? "" : "s"}`}</span>}
       {pinned > 0 && ` · ${pinned} issue${pinned === 1 ? "" : "s"}`}
-      {seam.findings.length > 0 && (
+      {/* One mark for trouble, however many kinds; each kind is said to a screen reader and in the inspector. */}
+      {(seam.findings.length > 0 || seam.quietFor !== undefined || seam.collision) && (
         <>
           {" "}
           <span aria-hidden="true">⚠</span>
           <span className="sr-only">
-            {" "}
-            {seam.findings.length} finding{seam.findings.length === 1 ? "" : "s"}: a plan sends something over this seam that it does not join
+            {seam.findings.length > 0 && ` ${seam.findings.length} finding${seam.findings.length === 1 ? "" : "s"}: a plan sends something over this seam that it does not join`}
+            {seam.quietFor !== undefined && ` no calls observed on this seam in the last ${windowText(seam.quietFor)}, though both its parts show traffic`}
+            {seam.collision && " two open plans touch this seam"}
           </span>
-        </>
-      )}
-      {seam.quietFor !== undefined && (
-        <>
-          {" "}
-          <span aria-hidden="true">⚠</span>
-          <span className="sr-only"> no calls observed on this seam in the last {windowText(seam.quietFor)}, though both its parts show traffic</span>
-        </>
-      )}
-      {seam.collision && (
-        <>
-          {" "}
-          <span aria-hidden="true">⚠</span>
-          <span className="sr-only"> two open plans touch this seam</span>
         </>
       )}
     </button>

@@ -139,10 +139,9 @@ function Room({ room, issue, me, maxChars, onOpenIssue, canOpen, onShowSeam, onV
 
   return (
     <section className="room" aria-labelledby={heading} data-testid="room">
-      <h3 id={heading} style={{ marginTop: 12 }}>
+      <h3 id={heading} className="sr-only">
         Room · <code>{room.branch}</code>
       </h3>
-      <p className="muted">The plan's room: the whole team reads it.</p>
       {error && <p className="warn">The room could not be read: {error}</p>}
       {data && me?.voice && (
         <VoicePanel room={room} voice={me.voice} agents={present.map((a) => a.handle)} messages={messages} onPosted={(m) => setPosted((p) => [...p, m])} onHeld={onVoice} />

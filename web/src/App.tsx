@@ -3,7 +3,7 @@ import { AccountMenu, LoginPage, authApi } from "./features/auth/index.ts";
 import { CompanionsPanel } from "./features/companions/index.ts";
 import { DraftPanel, type DraftPrefill, draftMarks, draftsApi, seamOpFor, withDraft } from "./features/drafts/index.ts";
 import { Findings } from "./features/findings/index.ts";
-import { IssueList, IssuePanel, TeamTrack, ownConnectedCompanions } from "./features/issues/index.ts";
+import { IssueList, IssuePanel } from "./features/issues/index.ts";
 import { launchApi, launchFailureText, launchNotice } from "./features/launch/index.ts";
 import { liveApi, subscribe, takeForgottenWorkspace } from "./features/live/index.ts";
 import { NewIssueForm } from "./features/new_issue/index.ts";
@@ -693,7 +693,10 @@ export function App() {
               </p>
               {overview.traffic?.state === "fresh" ? (
                 <>
-                  <TrafficVitals traffic={overview.traffic} quietSeams={trafficVitals(overview.traffic, graph?.edges.filter((e) => e.quietFor !== undefined).length ?? 0).quietSeams} seams={graph?.edges.length ?? 0} />
+                  <details className="fold" data-testid="territory-numbers">
+                    <summary>The report&apos;s numbers</summary>
+                    <TrafficVitals traffic={overview.traffic} quietSeams={trafficVitals(overview.traffic, graph?.edges.filter((e) => e.quietFor !== undefined).length ?? 0).quietSeams} seams={graph?.edges.length ?? 0} />
+                  </details>
                   <Discrepancies overview={overview} onTake={onTake} onDismiss={(k) => void onDismiss(k)} onUndo={(id) => void onUndismiss(id)} busy={trafficBusy} canWrite={me !== null} />
                 </>
               ) : (
@@ -729,7 +732,6 @@ export function App() {
           {overview && route.view === "draft" && <DraftPanel overview={overview} selection={selection} onChanged={refresh} onNotice={setNotice} focusAddPart={addPartFocus} onPartAdded={(id) => void onPartAdded(id)} prefill={prefill} />}
           {/* The map explains what is selected; an open issue takes the panel instead. */}
           {/* With a part or seam selected, its inspector offers "New issue here…" instead. */}
-          {overview && list && !selection && <TeamTrack issues={openIssues(overview)} />}
           {overview && newIssueAt && (
             <NewIssueForm
               key={newIssueAt.at ? `${newIssueAt.at.kind}:${newIssueAt.at.id}` : "anywhere"}

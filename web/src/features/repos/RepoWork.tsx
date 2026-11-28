@@ -54,19 +54,12 @@ export function RepoWork({ overview, repo, onOpenIssue, onOpenPull, onPin }: { o
                 {l}
               </span>
             ))}{" "}
+            {i.url && (
+              <a href={i.url} target="_blank" rel="noreferrer" className="muted" title={`Open on GitHub${i.updated_at ? ` · updated ${relative(i.updated_at)}` : ""}`} aria-label={`#${i.issue.number} on GitHub`}>
+                ↗
+              </a>
+            )}{" "}
             {!i.tracked && onPin && <PinMenu map={overview.map.map} issue={i.issue} onPin={onPin} />}
-            <div className="muted">
-              {i.tracked ? "tracked" : "not pinned"}
-              {i.updated_at ? ` · updated ${relative(i.updated_at)}` : ""}
-              {i.url && (
-                <>
-                  {" · "}
-                  <a href={i.url} target="_blank" rel="noreferrer">
-                    on GitHub
-                  </a>
-                </>
-              )}
-            </div>
           </li>
         ))}
       </ul>

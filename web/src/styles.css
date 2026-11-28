@@ -965,3 +965,20 @@ details.fold[open] > summary { color: var(--ink); }
 .list-head { flex-wrap: wrap; }
 .list-head .lens button, .list-head .new-issue-start { white-space: nowrap; }
 .list-head .lens button { padding-left: 8px; padding-right: 8px; }
+
+/* Every view, decluttered (issue #357): one line where two said the same, no box inside a view
+   that is already one thing, and what is rarely pressed is small. */
+.issue-head .back { padding: 0; min-height: 24px; font-size: 12px; color: var(--muted); background: none; border: 0; }
+.issue-head .back:hover, .issue-head .back:focus-visible { color: var(--ink); }
+.issue-next .issue-state { margin-right: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.issue-next > .muted { margin-right: 0; }
+h3.with-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.issue-section .inspector { border: 0; padding: 0; background: none; box-shadow: none; }
+.issue-section .inspector > header { display: none; }
+.draft-panel .edit-hint { border: 0; padding: 0; background: none; }
+.lane header .pin-menu + button, .lane header > button { padding: 0 8px; min-height: 24px; font-size: 12px; color: var(--muted); }
+/* At the panel's normal width a plan's row is its name and what it touches; the small map joins it when there is room. */
+.body[data-panel="normal"] .plan-row .mini-map { display: none; }
+/* In its own view the list of findings needs no second count. */
+.findings-view .findings > strong { display: none; }
+.repo-work li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 3px 0; }

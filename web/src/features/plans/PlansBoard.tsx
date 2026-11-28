@@ -40,11 +40,9 @@ function Row({ issue, overview, done, onOpen }: { issue: IssueSummary; overview:
               draft · revision {draft.rev} · {draft.owner} · {relative(draft.at)} · on {draft.branch}
             </div>
           ) : (
-            <div className="muted">
-              {models} data model{models === 1 ? "" : "s"}
-              {source ? ` · ${source}` : ""}
-              {plan?.git_ref ? ` · on ${plan.git_ref}` : ""}
-            </div>
+            (models > 0 || source) && (
+              <div className="muted">{[models > 0 ? `${models} data model${models === 1 ? "" : "s"}` : null, source].filter(Boolean).join(" · ")}</div>
+            )
           )}
         </span>
         <span className="row-end">

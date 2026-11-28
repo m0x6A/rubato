@@ -26,11 +26,12 @@ describe("approvals on a part (ADR 0027)", () => {
     expect(approvalCounts(node?.issues ?? [])).toEqual({ approved: 1, stale: 1 });
   });
 
-  it("shows both on the card, and the stale one as a finding on the part", () => {
+  it("the card shows the stale approval, which calls for something, and not the current one; the stale one is a finding on the part", () => {
     if (!node) throw new Error("no rubato-server part");
     render(<PartCard node={node} selected={false} />);
     const card = screen.getByTestId("node-rubato-server");
-    expect(card).toHaveTextContent("1 approved");
+    // An approval that holds changes nothing a person does next: it is on the issue, not on the map (issue #357).
+    expect(card).not.toHaveTextContent("1 approved");
     expect(card).toHaveTextContent("1 approval stale");
     expect(card).toHaveTextContent("⚠ 1 finding");
   });
