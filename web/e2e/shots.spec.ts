@@ -248,6 +248,82 @@ const SURFACES: { name: string; setup: (page: Page) => Promise<void> }[] = [
       await expect(page.getByTestId("map-version")).toBeVisible();
     },
   },
+  // The rest of the views, so every one can be read at panel width (issue #357).
+  {
+    name: "issues-open",
+    setup: async (page) => {
+      await pin(page, 901, "rubato-server");
+      await atWork(page);
+      await ready(page);
+      await expect(page.getByTestId("issue-row-901")).toBeVisible({ timeout: 20_000 });
+    },
+  },
+  {
+    name: "issue-sessions",
+    setup: async (page) => {
+      await pin(page, 901, "rubato-server");
+      await atWork(page);
+      await page.goto("/#/issues/m0x6A/rubato/901/sessions");
+      await expect(page.locator('[data-section="sessions"]')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "issue-room",
+    setup: async (page) => {
+      await page.goto("/#/issues/m0x6A/rubato/914/room");
+      await expect(page.getByLabel("Message to the room")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "new-issue",
+    setup: async (page) => {
+      await page.goto("/#/issues/new?at=part:web");
+      await expect(page.getByTestId("new-issue")).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "findings",
+    setup: async (page) => {
+      await page.goto("/#/findings");
+      await expect(page.locator('[data-view="findings"]')).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "pull-view",
+    setup: async (page) => {
+      await page.goto("/#/pulls/m0x6A/rubato/917");
+      await expect(page.getByTestId("pull-page")).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+      await page.waitForTimeout(800);
+    },
+  },
+  {
+    name: "inspector-seam",
+    setup: async (page) => {
+      await page.goto("/#/map?sel=seam:web-server");
+      await expect(page.getByTestId("inspector")).toBeVisible();
+      await expect(page.getByTestId("node-web")).toBeVisible();
+    },
+  },
+  {
+    name: "members-page",
+    setup: async (page) => {
+      await page.goto("/#/members");
+      await expect(page.locator('main.page[data-view="members"]')).toBeVisible();
+      await page.waitForTimeout(500);
+    },
+  },
+  {
+    name: "workspaces-page",
+    setup: async (page) => {
+      await page.goto("/#/settings/workspaces");
+      await expect(page.getByTestId("workspaces")).toBeVisible();
+    },
+  },
 ];
 
 test.describe("screenshots", () => {

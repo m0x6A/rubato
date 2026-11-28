@@ -257,10 +257,11 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
         <h2>Map draft</h2>
         <span className="muted">{ops.length === 0 ? "empty" : `${ops.length} change${ops.length === 1 ? "" : "s"}`}</span>
       </header>
-      <p className="muted">One draft for the whole team. Nothing here is on the map until it is proposed as a pull request and merged.</p>
-      {!frozen && (
-        <p className="edit-hint" data-testid="edit-hint">
-          Double-click the canvas to add a part, drag from the dot on a part&apos;s right edge to another part to draw a seam, or select a part or seam to change it here.
+      {frozen ? (
+        <p className="muted">One draft for the whole team. Nothing here is on the map until its pull request is merged.</p>
+      ) : (
+        <p className="edit-hint muted" data-testid="edit-hint">
+          One draft for the whole team; nothing is on the map until it is proposed and merged. Double-click the canvas to add a part, drag from the dot on a part&apos;s right edge to another to draw a seam, or select one to change it.
         </p>
       )}
 

@@ -236,14 +236,14 @@ describe("an issue says each thing once (issue #357)", () => {
 });
 
 describe("open on GitHub by default (#265)", () => {
-  it("the head of the issue list counts what is not finished", async () => {
+  it("the issue list's switch counts what is not finished", async () => {
     const at = (n: number, state: "designed" | "done") => ({ issue: { repo: REPO, number: n }, state, last_seen: minutesAgo(1) });
     others = [issue(1, "web", { progress: at(1, "designed") }), issue(2, "web", { progress: at(2, "done") }), issue(3, "web", { progress: at(3, "designed"), closed: true, finished: true })];
     render(<App />);
-    // The count sits where it means something: at the head of the list, not in the nav (issue #357).
-    expect(await screen.findByTestId("team-track")).toHaveTextContent("1 tracked issue");
+    // The count sits where it means something: on the list's own switch, once (issue #357).
+    expect(await screen.findByTestId("issues-view-open")).toHaveTextContent("Open (1)");
     expect(screen.getByRole("button", { name: "Issues" })).toBeInTheDocument();
-    expect(screen.getByTestId("issues-view-open")).toHaveTextContent("Open (1)");
+    expect(screen.queryByTestId("team-track")).toBeNull();
     expect(screen.getByTestId("issues-view-done")).toHaveTextContent("Done (2)");
   });
 });

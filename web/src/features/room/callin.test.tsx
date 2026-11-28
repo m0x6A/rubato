@@ -95,7 +95,7 @@ describe("who is in the room, called in by whom, since when; who left and why", 
   it("says nobody is in when no agent was called", async () => {
     serve(() => view());
     render(<RoomSection issue={planning([])} me={carol} maxChars={ROOM_MAX_CHARS} />);
-    expect(await within(await screen.findByRole("region", { name: "Agents" })).findByText("No agent is in the room. An agent joins only when its owner calls it in.")).toBeInTheDocument();
+    expect(await within(await screen.findByRole("region", { name: "Agents" })).findByText("No agent is in the room.")).toHaveAttribute("title", "An agent joins only when its owner calls it in");
   });
 });
 

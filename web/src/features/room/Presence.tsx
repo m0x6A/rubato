@@ -74,7 +74,9 @@ export function Presence({ room, me, agents, requests, sessions, planOnBranch, a
         Agents
       </h4>
       {present.length === 0 ? (
-        <p className="muted">No agent is in the room. An agent joins only when its owner calls it in.</p>
+        <p className="muted" title="An agent joins only when its owner calls it in">
+          No agent is in the room.
+        </p>
       ) : (
         <ul className="plain room-agents" aria-label="In the room">
           {present.map((a) => (

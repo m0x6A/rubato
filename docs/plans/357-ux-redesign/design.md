@@ -487,3 +487,35 @@ comes first; what explains or details it is one press away; an empty part says n
 | Repos | a heading repeating the nav; two context-graph lines; a graph line on every rack | one line, "Context graph: current", open with each source's age when one is not; a repo's own source is in its view |
 | A repo | what it provides, open: a wall of text above its pull requests | folded to its line of counts |
 | Inspector | Receives and Sends lists before where the part sits | Depends on and Depended on by first; Receives (n), Sends (n) and a seam's Flows (n) folded |
+
+## 17. Every view, once more
+
+Mattias, after §16 was deployed: "go over all views to declutter". Every view was screenshotted at
+the panel's normal width (31 surfaces in `web/e2e/shots.spec.ts`, nine of them new for this) and
+read against the same rule. What changed:
+
+| View | Was | Now |
+| --- | --- | --- |
+| Issue list | a team bar and "4 tracked issues" above the switch, whose Open (4) says the same; Pin to… and Queue on… on an issue with no pin | no bar; an unpinned issue offers Pin to… only, since it cannot start from a queue before it is pinned |
+| Issue, header | a back button, then the state twice (the rail's label and a badge) on a line of its own above the next step | a quiet back link; one line with what the issue waits for and when it was last heard, beside the step; a badge only for a state the rail has no station for (blocked, unknown) and for closed |
+| Issue, Overview | "Pin to…" on a row of its own | beside the "Pinned to" heading |
+| Issue, Plan | "Plan · path" above "Where it fits"; the plan on the map in a box with its own title and the path again | one heading; no box inside the part |
+| Issue, Room | a "Room · branch" heading and "the whole team reads it" under the part named Room; a sentence on how agents join | the heading is for screen readers; "No agent is in the room." with the how as its title |
+| Issue, Sessions | the signal's source as a column | the status's title |
+| Plans board | a mini map beside the chips that name the same parts; "0 data models · on <branch>" | at the panel's normal width the chips only (the mini map joins when the panel is wide); a meta line only when it says something |
+| Companions | "revoke" as large as the lane's name | small and quiet |
+| A repo | two lines per issue ("tracked · on GitHub") | one: the title, a ↗ to GitHub, and Pin to… where it is not pinned |
+| Map versus territory | seven tiles above the list that the view is for | "The report's numbers" folded; the list first |
+| Map draft | an intro paragraph and a boxed hint | one paragraph |
+| Findings | "N findings" under the view's own heading | the list |
+| Part card | "+N models", "N approved" | gone from the card: both are on the issue and in the inspector. "N approvals stale", "N plans name it" and the findings mark stay: they call for something |
+| Seam chip | up to three ⚠ marks | one |
+
+Left as they are, and why: the new-issue form (its six fields are the job), the pull request view,
+pairing, the inspector (after §16), Configure workspace, Workspaces, Operator, and Members, whose
+paragraph on what an invite gives is the one thing to read before pressing Invite (ADR 0088).
+
+Not done, and a question for Mattias: **the Data flow and Control flow lenses draw every flow's
+label at once**, which is the densest thing left on any view. Options: (a) draw a seam's flow
+labels only while the seam or one of its parts is selected or pointed at, and dots always;
+(b) keep every label; (c) labels only above a zoom level.

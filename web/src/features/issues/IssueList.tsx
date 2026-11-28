@@ -113,7 +113,8 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
                   {list === "open" && (
                     <span className="row-actions">
                       <PinMenu map={overview.map.map} issue={i.issue} pinned={i.pins} onPin={onPin} />
-                      {onQueue && <QueueMenu issue={i.issue} lanes={lanes} queue={overview.queue ?? []} onQueue={onQueue} />}
+                      {/* Queued before it is pinned, an issue would not start: the pin comes first. */}
+                      {onQueue && i.pins.length > 0 && <QueueMenu issue={i.issue} lanes={lanes} queue={overview.queue ?? []} onQueue={onQueue} />}
                     </span>
                   )}
                 </span>

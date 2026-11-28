@@ -95,7 +95,9 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
   return (
     <section data-testid="issue-detail" className="issue-view">
       <header className="issue-head">
-        <button onClick={onClose}>{backLabel}</button>
+        <button className="link back" onClick={onClose}>
+          {backLabel}
+        </button>
         <h2 ref={heading} tabIndex={-1}>
           {selected.url ? (
             <a href={selected.url} target="_blank" rel="noreferrer">
@@ -107,27 +109,38 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
         </h2>
         {selected.title && <p className="issue-title">{selected.title}</p>}
         <StageRail state={selected.progress.state} blockedFrom={selected.progress.blocked_from} />
-        <p className="issue-state">
-          <span className={`badge ${selected.progress.state}`}>{STATE_LABEL[selected.progress.state]}</span>{" "}
-          {selected.closed && (
-            <span className="badge closed" data-testid="closed-badge" title="Closed on GitHub">
-              closed
-            </span>
-          )}{" "}
-          <span className="muted">last signal {relative(selected.progress.last_seen)}</span>
-          {selected.progress.reason && <span className="muted"> · {selected.progress.reason}</span>}
-        </p>
+        {/* One line: where it stands, when that was last heard, and what it waits for; the step beside it. */}
         {finished ? (
-          <p className="muted" data-testid="finished-note">
-            {selected.progress.state === "done" ? "Merged." : "Closed on GitHub."} Finished: nothing starts from here.
+          <p className="issue-state">
+            <span className={`badge ${selected.progress.state}`}>{STATE_LABEL[selected.progress.state]}</span>{" "}
+            {selected.closed && (
+              <span className="badge closed" data-testid="closed-badge" title="Closed on GitHub">
+                closed
+              </span>
+            )}{" "}
+            <span className="muted" data-testid="finished-note">
+              {selected.progress.state === "done" ? "Merged." : "Closed on GitHub."} Finished: nothing starts from here.
+            </span>
           </p>
         ) : (
           <div className="issue-next" data-testid="issue-next" data-next={next.kind}>
-            {next.says && (
+            <span className="issue-state">
+              {/* The rail above names the stage; a state it has no station for (blocked, unknown) is said here. */}
+              {(selected.progress.state === "blocked" || selected.progress.state === "unknown") && (
+                <span className={`badge ${selected.progress.state}`} title={selected.progress.reason ?? undefined}>
+                  {STATE_LABEL[selected.progress.state]}
+                </span>
+              )}{" "}
+              {selected.closed && (
+                <span className="badge closed" data-testid="closed-badge" title="Closed on GitHub">
+                  closed
+                </span>
+              )}{" "}
               <span className="muted" data-testid={next.kind === "pair" || (next.kind === "none" && own.length === 0) ? "no-companion" : "next-says"}>
-                {next.says}
+                {/* Every signal carries when it was last heard. */}
+                {next.says ? `${next.says} · ${relative(selected.progress.last_seen)}` : `last signal ${relative(selected.progress.last_seen)}`}
               </span>
-            )}
+            </span>
             {next.kind === "section" && (
               <button type="button" className="primary" data-testid="next-step" onClick={() => onSection(next.section)}>
                 {next.label}
@@ -201,7 +214,11 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
           ) : null}
           <SpendSparkline points={selected.spend_history ?? []} />
         </div>
-        <h3>Pinned to</h3>
+        <h3 className="with-action">
+          Pinned to
+          {/* With no pin, pinning is the header's next step; here it adds another. */}
+          {selected.pins.length > 0 && <PinMenu map={overview.map.map} issue={selected.issue} pinned={selected.pins} onPin={onPin} />}
+        </h3>
         <ul className="plain">
           {selected.pins.map((p) => (
             <li key={`${p.kind}:${p.id}`} className="issue-row">
@@ -215,12 +232,6 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
           ))}
           {selected.pins.length === 0 && <li className="muted">not pinned</li>}
         </ul>
-        {/* With no pin, pinning is the header's next step; here it adds another. */}
-        {selected.pins.length > 0 && (
-          <p>
-            <PinMenu map={overview.map.map} issue={selected.issue} pinned={selected.pins} onPin={onPin} />
-          </p>
-        )}
         {(selected.plan || selected.review || selected.approval) && <PlanSignals issue={selected} />}
         {(selected.decisions ?? []).length > 0 && (
           <>
@@ -248,7 +259,7 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
         )}
         {(selected.plan || selected.fit) && (
           <>
-            <h3>Plan · {selected.plan?.path ?? "does not parse"}</h3>
+            {!selected.plan && <h3>Plan · does not parse</h3>}
             <WhereItFits issue={selected} map={overview.map.map} me={me} partsTable={!selected.plan} onNotice={(t) => onNotice?.(t)} approvalsInRubato={Boolean(overview.comment_approvals_until)} readOnly={finished} />
             {/* The questions themselves are listed with the plan on the map; without it, their count is said here. */}
             {!planOnMap && selected.plan?.assumed && selected.plan.assumed.some((a) => a.scope === "seam") && (
@@ -291,9 +302,10 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
                 <Fragment key={s.session_id ?? i}>
                   <tr>
                     <td>
-                      <span className={`badge ${s.status}`}>{s.status}</span>
+                      <span className={`badge ${s.status}`} title={`reported by ${s.source}`}>
+                        {s.status}
+                      </span>
                     </td>
-                    <td className="muted">{s.source}</td>
                     <td>{s.tmux?.session ?? s.cwd}</td>
                     <td className="muted">{relative(s.last_seen)}</td>
                     <td>{s.spend_usd !== undefined && s.spend_usd !== null ? `$${s.spend_usd.toFixed(2)}` : ""}</td>
@@ -304,7 +316,7 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
                     return (
                       line && (
                         <tr className="agent-line-row">
-                          <td colSpan={5}>
+                          <td colSpan={4}>
                             <AgentLineView line={line} session={s} />
                           </td>
                         </tr>
@@ -314,7 +326,7 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
                   {/* A session Rubato launched can be messaged by its owner and read by everyone (ADR 0051). */}
                   {s.launch_id && (
                     <tr className="chat-row">
-                      <td colSpan={5}>
+                      <td colSpan={4}>
                         <SessionChat session={s} me={me} />
                       </td>
                     </tr>
