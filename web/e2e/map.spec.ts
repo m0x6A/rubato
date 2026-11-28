@@ -946,13 +946,18 @@ test("By repo: a bundle opens on hover and on a selected part; a flow label read
   await page.getByTestId("inspector").getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("bundle-rubato-companion|rubato-server")).toContainText("⚠");
 
-  // Data flow: a long flow label is clipped until hovered, then read whole.
+  // Data flow: a flow says what it carries once its seam is pointed at (issue #357); a long label
+  // is clipped until the pointer reaches it, then read whole. The label stays while the pointer travels.
   await page.getByRole("radio", { name: /^Data flow/ }).click();
   const label = page.getByTestId("flow-server-github#data-0");
+  await expect(label).toBeHidden();
+  await page.getByTestId("seam-server-github").hover();
+  await expect(label).toBeVisible();
   const clipped = () => label.locator(".flow-text").evaluate((e) => e.scrollWidth > e.clientWidth + 1);
   expect(await clipped()).toBe(true);
   await label.hover();
   await expect.poll(clipped).toBe(false);
+  await expect(label).toBeVisible();
 });
 
 test("By repo: issues drop on a part and on a seam inside a box, New issue here… opens, and Edit map turns the grouping off", { tag: ["@map.by-repo-bundles", "@map.by-repo", "@pins.drag-onto-part", "@pins.drag-onto-seam"] }, async ({ page }) => {

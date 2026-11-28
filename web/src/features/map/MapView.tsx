@@ -47,6 +47,10 @@ type SeamEdgeData = {
   chevrons: { forward: number; reverse: number } | null;
   /** In the Traffic lens: what the chip adds, the rate or "no calls in 1 h". */
   chipTraffic: string | undefined;
+  /** Whether this arrow's flow says what it carries now: its seam, or a part at one end, is selected or pointed at (issue #357). */
+  labels: boolean;
+  /** The pointer, or focus, is on this seam's chip or one of its labels; null when it leaves. */
+  onPoint: (seam: string | null) => void;
   /** In the By repo grouping, the bundle this seam belongs to while it is open (issue #144): pointing at it keeps it open. */
   bundle?: string | undefined;
   /** In the By repo grouping: where along the curve the labels sit, clear of cards and other labels (labels.ts). */
@@ -111,7 +115,11 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
           {flow && (
             // The whole text is in the label; CSS clips it to a layer's gap and lifts the clip while
             // it is hovered or focused, so every label can be read in place (issue #144).
-            <div className={`seam-label flow-label ${flow.kind}`} data-testid={`flow-${flow.id}`} tabIndex={0} title={`${flow.kind} flow over ${data.seam.id}: ${label}`} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }} {...keepOpen}>
+            <div
+              className={`seam-label flow-label ${flow.kind}${data.labels ? "" : " quiet"}`}
+              onMouseEnter={() => data.onPoint(data.seam.id)}
+              onMouseLeave={() => data.onPoint(null)}
+              data-testid={`flow-${flow.id}`} tabIndex={data.labels ? 0 : -1} title={`${flow.kind} flow over ${data.seam.id}: ${label}`} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }} {...keepOpen}>
               <span aria-hidden="true">{flow.reversed ? "← " : ""}</span>
               {flow.moving && <span className="proposed-tag">proposed</span>}
               <span className="flow-text">{label}</span>
@@ -119,7 +127,7 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
             </div>
           )}
           {data.chip && (
-            <div className="seam-label" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - (flow ? CHIP_ABOVE_FLOW : 0)}px)` }} {...keepOpen}>
+            <div className="seam-label" onMouseEnter={() => data.onPoint(data.seam.id)} onMouseLeave={() => data.onPoint(null)} onFocus={() => data.onPoint(data.seam.id)} onBlur={() => data.onPoint(null)} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - (flow ? CHIP_ABOVE_FLOW : 0)}px)` }} {...keepOpen}>
               <SeamChip seam={data.seam} selected={data.selected} onSelect={data.onSelect} onPin={data.onPin} draft={data.draft} traffic={data.chipTraffic} />
             </div>
           )}
@@ -490,6 +498,45 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
     () => (planView ? { nodes: planView.litParts, seams: planView.litSeams } : step ? { nodes: new Set([step.from, step.to]), seams: new Set([step.seam]) } : lit(graph.edges, selected)),
     [graph, selected, planView, step],
   );
+  // What a flow carries is said where someone is looking (issue #357): on the seams of what is
+  // selected or pointed at. Everywhere else the dots and rings still travel, without their words.
+  // A plan's flows and a scenario's step are few and are what the lens is for: always said.
+  const [pointed, setPointedNow] = useState<MapRef | null>(null);
+  // Leaving is forgiven for a moment, so the pointer can travel from a chip or a part to a label
+  // and read it in full without the label going away under it.
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setPointed = useCallback((ref: MapRef | null) => {
+    if (leaving.current) {
+      clearTimeout(leaving.current);
+      leaving.current = null;
+    }
+    if (ref) {
+      setPointedNow(ref);
+    } else {
+      leaving.current = setTimeout(() => setPointedNow(null), 400);
+    }
+  }, []);
+  useEffect(
+    () => () => {
+      if (leaving.current) {
+        clearTimeout(leaving.current);
+      }
+    },
+    [],
+  );
+  const onPoint = useCallback((seam: string | null) => setPointed(seam ? { kind: "seam", id: seam } : null), [setPointed]);
+  const labelled = useMemo(() => {
+    if (planView || lens === "scenario") {
+      return null;
+    }
+    const seams = new Set<string>();
+    for (const ref of [selected, pointed]) {
+      for (const id of lit(graph.edges, ref)?.seams ?? []) {
+        seams.add(id);
+      }
+    }
+    return seams;
+  }, [graph, selected, pointed, planView, lens]);
   // A new step whose parts are off screen brings them into view: the same zoom if both fit,
   // otherwise just enough to fit them. No animated pan under reduced motion.
   useEffect(() => {
@@ -854,7 +901,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
               .filter(Boolean)
               .join(" "),
             ...(arrow.reversed ? { markerStart: marker } : { markerEnd: marker }),
-            data: { seam: e, arrow, chip: i === 0, selected: selectedSeam === e.id, onSelect: (id: string) => onSelect({ kind: "seam", id }), onPin, draft: draftMarks?.get(e.id), particles: particleMode(arrow, lens, step?.arrow === arrow.id), still: reducedMotion, chevrons: chevronsFor(e), chipTraffic: chipFor(e), bundle: bundleOf(e), labelT: labelTs.get(e.id) },
+            data: { seam: e, arrow, chip: i === 0, selected: selectedSeam === e.id, onSelect: (id: string) => onSelect({ kind: "seam", id }), onPin, draft: draftMarks?.get(e.id), particles: particleMode(arrow, lens, step?.arrow === arrow.id), still: reducedMotion, chevrons: chevronsFor(e), chipTraffic: chipFor(e), bundle: bundleOf(e), labelT: labelTs.get(e.id), labels: labelled === null || labelled.has(e.id), onPoint },
           };
         }),
       );
@@ -899,7 +946,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
       ...drawn.map((ed) => (ed.data && (ed.data.particles === "ambient" || ed.data.chevrons) && !moving.has(ed.id) ? { ...ed, data: { ...ed.data, still: true } } : ed)),
       ...territory.map((t) => (t.data && !moving.has(t.id) ? { ...t, data: { ...t.data, still: true } } : t)),
     ];
-  }, [graph, lens, selectedSeam, onSelect, onPin, litNow, planView, draftMarks, step, reducedMotion, showTraffic, windowSecs, ghostView, bundles, closed, folded, labelTs, onBundleToggle]);
+  }, [graph, lens, selectedSeam, onSelect, onPin, litNow, planView, draftMarks, step, reducedMotion, showTraffic, windowSecs, ghostView, bundles, closed, folded, labelTs, onBundleToggle, labelled, onPoint]);
   // A bundle opened from the keyboard: focus its first chip once it is drawn.
   useEffect(() => {
     const key = focusAfterOpen.current;
@@ -1117,7 +1164,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
               <svg width="34" height="8" aria-hidden="true">
                 <line x1="0" y1="4" x2="34" y2="4" className="legend-line" />
               </svg>{" "}
-              <i className="key-mark data" aria-hidden="true" /> Data moves along a solid arrow as dots, in the arrow's direction. A faint seam declares no data flow.
+              <i className="key-mark data" aria-hidden="true" /> Data moves along a solid arrow as dots, in the arrow's direction. A faint seam declares no data flow. Select or point at a part or a seam to read what its flows carry.
             </>
           )}
           {lens === "control" && (
@@ -1125,7 +1172,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
               <svg width="34" height="8" aria-hidden="true">
                 <line x1="0" y1="4" x2="34" y2="4" className="legend-line" strokeDasharray="7 5" />
               </svg>{" "}
-              <i className="key-mark control" aria-hidden="true" /> Control runs along a dashed arrow as rings: one side tells the other to act. A faint seam declares no control flow.
+              <i className="key-mark control" aria-hidden="true" /> Control runs along a dashed arrow as rings: one side tells the other to act. A faint seam declares no control flow. Select or point at a part or a seam to read what its flows carry.
             </>
           )}
         </Legend>
@@ -1165,6 +1212,12 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
                 onSelect({ kind: "node", id: n.id });
               }
             }}
+            onNodeMouseEnter={(_e, n) => {
+              if (n.type === "map") {
+                setPointed({ kind: "node", id: n.id });
+              }
+            }}
+            onNodeMouseLeave={() => setPointed(null)}
             onEdgeClick={(_e, edge) => {
               // A territory edge is not a seam: there is nothing to select.
               if (edge.type !== "territory") {

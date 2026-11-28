@@ -161,3 +161,12 @@ Feature: The system map
     When a person dismisses it
     Then it leaves the list for everyone in the workspace
     And the map file is not changed
+
+  @map.flow-labels-on-demand
+  Scenario: A flow says what it carries where someone is looking
+    Given the Data flow or the Control flow lens
+    When nothing is selected
+    Then every flow is drawn with its dots or rings, and none with its words
+    When a person selects or points at a part or a seam
+    Then the flows of its seams say what they carry
+    And a plan's flows and a scenario's step are always said
