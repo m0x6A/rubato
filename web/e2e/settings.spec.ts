@@ -106,7 +106,7 @@ test.describe("on the server with two workspaces", () => {
       const put = await page.request.put("/api/t/default/w/shop/settings", { data: { ...now, traffic: null } });
       expect(put.status()).toBe(200);
     }
-    await view.getByRole("button", { name: "Close" }).click();
+    await view.getByRole("button", { name: "← Back" }).click();
     await page.getByRole("radio", { name: "Traffic" }).click();
     await expect(page.getByText("This workspace has no traffic source. Set one in Configure workspace.")).toBeVisible();
   });
@@ -162,7 +162,7 @@ test.describe("on the server with one workspace", () => {
     // Creating and deleting workspaces are not this page's job.
     await expect(view.getByRole("button", { name: /Delete|New workspace/ })).toHaveCount(0);
 
-    await view.getByRole("button", { name: "Close" }).click();
+    await view.getByRole("button", { name: "← Back" }).click();
     await expect(page.getByTestId("settings")).toHaveCount(0);
     await expect(page.getByTestId("node-rubato-server")).toBeVisible();
 
@@ -173,7 +173,7 @@ test.describe("on the server with one workspace", () => {
     await expect(list.getByTestId("workspace-default")).toContainText("showing now");
     await expect(list.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
     await expect(list.getByRole("button", { name: "New workspace…" })).toBeVisible();
-    await list.getByRole("button", { name: "Close" }).click();
+    await list.getByRole("button", { name: "← Back" }).click();
     await expect(list).toHaveCount(0);
     expect(await (await page.request.get("/api/t/default/workspaces")).json()).toEqual(before);
   });

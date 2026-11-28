@@ -50,7 +50,7 @@ export function WorkspacesView({ overview, onClose, onChanged, onNotice, onSwitc
       <header>
         <h2>Workspaces</h2>
         <button type="button" onClick={onClose}>
-          Close
+          ← Back
         </button>
       </header>
       <p className="muted">Each workspace is one application: its own map, pins, layout and drafts.</p>

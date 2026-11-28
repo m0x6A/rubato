@@ -80,7 +80,7 @@ export function MembersView({ tenant, me, onClose, onNotice }: Props) {
       <div className="settings-actions">
         <h2>Members of {tenant.name}</h2>
         <button type="button" onClick={onClose}>
-          Close
+          ← Back
         </button>
       </div>
       {error && (

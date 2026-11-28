@@ -451,3 +451,23 @@ Each is a judgment call inside `web`. The stack proceeds on the first option unt
    a. Its own segment of the issue list.
    b. Under the Open list, collapsed, so an unpinned issue sits beside the tracked ones while
       you drag it to the map.
+
+## 15. As built
+
+Where the stack differs from the sections above, the stack is what holds.
+
+| Design | Built | Why |
+| --- | --- | --- |
+| Sections of an issue keep typed text by holding it above the section (rule 9) | every section stays mounted and the ones not showing are hidden; only the pull request is read when its section is first opened | nothing is lifted, the room's posts and the voice channel stay too, and the reads are the same as before the split (ADR 0034 for the pull request) |
+| `from=plans`, `from=companions`, `from=repo` (rule 3) | `from=plans` and `from=plans-done` only | a lane's session and a repo's issue open the issue plainly; its way up is the issue list |
+| Moving between an issue's sections pushes a history entry | it replaces the entry | Back leaves the issue in one step, as Escape does |
+| Pin to… and Queue on… behind one row menu (§5) | both show when the row is pointed at or focused, and always on touch and on an issue with no pin | one menu holding both needs sub-menus; the buttons already existed |
+| The per-repo "listed N min ago" lines only when stale (§5) | always shown | every signal carries its last-seen time |
+| The unpinned-sessions count moves to Findings (§5) | stays at the foot of the Open list | not verified to be the same thing as the `unattributed_session` finding |
+| "Start as lead agent" behind a menu (§4) | a quiet link beside Start session | one primary, one quiet alternative, no menu for one entry |
+| Auto-arrange and By repo in a View menu (§7) | as designed; the button reads "By repo" while the grouping is on | the state is on the button, not only in the menu |
+| Discard draft through `Confirm` (§8) | behind More, with Undo in the notice and "Undo discard" in sight | it can be taken back, so it is forgiven, not confirmed |
+| Queue ↑ ↓ Remove in a row menu; lane badges on demand (§9) | not done | left as they are |
+| The operator's Purge and the session's Stop on `Confirm` (§3) | not done | Purge reads a count first; Stop arms in place |
+| Part cards and seam chips reduced (§7, Q1) | not done | waits for the answer to Q1 |
+| `pnpm scenarios check --base origin/main` in CI (§12) | the flag exists; the workflow step is not added | the session's token may not change workflow files |

@@ -47,3 +47,21 @@ whether this branch fixes it. Decider for the fixes: agent (Claude), for a perso
 - `web/e2e/ux.spec.ts`: eight browser tests for the scenarios above, against the seeded servers.
 - The full `web/e2e/run.sh` suite, and `pnpm scenarios check`.
 - Screenshots before and after at 1440×900 and 390×844; the page no longer scrolls sideways on a phone.
+
+## After the redesign (issue #357, 2026-11-28)
+
+The walk above was of one page with everything in a 400px panel. Since #357 every view has an
+address and the panel shows one at a time, so several findings read differently:
+
+- 1, 26: the nav has four entries; an issue, a plan, a repo and a pull request each have a view,
+  and the browser's Back moves between them.
+- 5: Escape goes up one level from any view, by the rule in `web/src/shared/route.ts`.
+- 6: the inspector is its own view and ends with "New issue here…".
+- 12, 13: an issue that cannot start offers "Pair a companion", which opens the pairing view.
+- 14: the Traffic lens says in one line what was observed; the list is the map-versus-territory view.
+- 15: the map draft is a view; it says how to edit and opens its forms when asked for.
+- 20: the map's commit is the first line of the workspace menu.
+- 22, 23: the plan is a part of its issue, and says each thing once.
+
+Still open from the walk: chips can touch where curves cross, and the Data and Control lenses
+stay dense. The per-screen audits are in `docs/plans/357-ux-redesign/design.md`.

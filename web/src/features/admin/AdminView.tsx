@@ -85,7 +85,7 @@ export function AdminView({ onClose, onNotice }: Props) {
       <div className="settings-actions">
         <h2>Operator</h2>
         <button type="button" onClick={onClose}>
-          Close
+          ← Back
         </button>
       </div>
       <p className="muted">Tenants, the GitHub App's installations and who administers each tenant. A tenant's data is its members' to see, not the operator's.</p>
