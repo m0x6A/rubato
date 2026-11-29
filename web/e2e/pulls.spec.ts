@@ -84,4 +84,6 @@ test("an issue's pull request opens as a page, its description rendered; Back re
   await page.goForward();
   await page.getByRole("button", { name: "← m0x6A/rubato#915" }).click();
   await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915$/);
+  // An overview still on its way when the test ends is not a failure.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
