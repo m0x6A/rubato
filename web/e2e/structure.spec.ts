@@ -35,6 +35,8 @@ const PAGES: [fragment: string, view: string][] = [
   // Status and a pull request are pages of their own (issue #378).
   ["#/status", "status"],
   ["#/pulls/m0x6A/rubato/917", "pull"],
+  // The agent's design review (issue #380).
+  ["#/issues/m0x6A/rubato/915/review", "review"],
 ];
 
 /** How many view roots the page shows, and whether a findings list sits outside the view. */

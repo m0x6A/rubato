@@ -43,6 +43,8 @@ export type View =
   | { view: "repos" }
   /** One repository the map names: `owner/name`. */
   | { view: "repo"; repo: string }
+  /** The agent's design review of an issue's plan, a page of its own (issue #380); its way up is the plan. */
+  | { view: "review"; issue: IssueRef }
   /** A page of its own. `from`: opened from the Status page, which is then its way up; else its repo is. */
   | { view: "pull"; repo: string; number: number; from: "status" | null }
   /** Every open issue with its pull requests and the workflow step each is on, a page of its own (issues #373, #378). */
@@ -136,6 +138,9 @@ export function parseRoute(hash: string): Route {
         return at !== null && ref === null ? notFound : { view: "new-issue", at: ref, sel };
       }
       const issue = parseIssue(a, b, c);
+      if (issue && d === "review") {
+        return params.has("from") ? notFound : { view: "review", issue, sel };
+      }
       const section = d === undefined ? "overview" : SECTIONS[d];
       const asked = params.get("from");
       const from = asked === null ? null : BOARDS[asked];
@@ -216,6 +221,9 @@ export function formatRoute(route: Route): string {
         params.set("from", route.from);
       }
       break;
+    case "review":
+      path = `/issues/${route.issue.repo}/${route.issue.number}/review`;
+      break;
     case "new-issue":
       path = "/issues/new";
       if (route.at) {
@@ -266,10 +274,10 @@ export function isIssuePull(route: Route): boolean {
 
 /**
  * The views that are a page of their own, with the map and the panel hidden: the settings, the
- * people, the operator's, and Status with the pull request's view (issue #378).
+ * people, the operator's, Status with the pull request's view (issue #378), and the agent's design review (issue #380).
  */
 export function isPage(route: Route): boolean {
-  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "pull" || isIssuePull(route);
+  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "pull" || route.view === "review" || isIssuePull(route);
 }
 
 /**
@@ -301,6 +309,8 @@ export function parentOf(route: Route): Route | null {
       }
       // Closed, the part it was opened beside shows again: its inspector.
       return route.sel ? { view: "map", sel: route.sel } : HOME;
+    case "review":
+      return { view: "issue", issue: route.issue, section: "plan", from: null, sel: route.sel };
     case "new-issue":
       return route.sel ? { view: "map", sel: route.sel } : HOME;
     case "findings":

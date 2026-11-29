@@ -1004,6 +1004,13 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 .pull-body { margin: 12px 0; padding: 4px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .pull-body .md-body { max-width: none; padding: 4px 0; }
 .page .pull-view > h3 { margin: 4px 0 8px; font-family: var(--font-ui); font-size: 20px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: -0.01em; color: var(--ink); }
+/* The agent's design review as a page (issue #380): a document, wider than the panel ever was. */
+.page[data-view="review"] > * { max-width: 960px; }
+.review-page h2 { margin: 0 0 4px; font-size: 17px; }
+.review-page h2 .muted { font-weight: 400; font-size: 14px; margin-left: 6px; }
+.review-page .md-body { max-width: none; padding: 4px 0 12px; font-size: 15px; }
+.review-page .md-body table { font-size: 13.5px; }
+.draft-review a { white-space: nowrap; font-weight: 600; }
 .page[data-view="status"] h2 { margin: 0 0 12px; font-size: 15px; }
 .status-scroll { overflow-x: auto; }
 .status-table { width: 100%; border-collapse: collapse; font-size: 13px; }
