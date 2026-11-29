@@ -155,3 +155,51 @@ test("Accept plan reads Accepting… while it posts; the plan keeps the sentence
   await page.getByRole("button", { name: "← all plans" }).click();
   await expect(page.getByTestId("plans-open").getByTestId("plan-row-914")).toBeVisible();
 });
+
+// Issue #380: the agent's Review: reply is a document, read on a page of its own. The dev server
+// has no launched session, so the overview gains one and its log is served here.
+const REVIEW = "Review: full — passed\n\n## Risk map\n\n| Rank | Where | Why |\n| --- | --- | --- |\n| 1 | web-server | the approval crosses it |\n| 2 | rubato-server | a new table |\n\n## Findings\n\n1. **Blocker**: none.\n2. *Should fix*: the O-row names no dashboard panel.\n\n```text\nchecked 11 rows\n```\n\n<img src=\"https://example.invalid/x.png\" onerror=\"alert(1)\">";
+async function withReview(page: import("@playwright/test").Page) {
+  await page.route("**/api/t/default/w/default/overview", async (route) => {
+    const res = await route.fetch();
+    const o = (await res.json()) as Overview;
+    for (const issue of o.issues ?? []) {
+      if (issue.issue.number === 915) {
+        issue.sessions = [{ companion_id: "c-desk", user: "m0x6A", cwd: "/work/rubato-915", branch: "issue/915-voice", issue: issue.issue, repo: issue.issue.repo, source: "hook", status: "idle", last_seen: new Date().toISOString(), launch_id: "l-915" }];
+      }
+    }
+    await route.fulfill({ response: res, json: o });
+  });
+  await page.route("**/api/t/default/launches/l-915/log", (route) =>
+    route.fulfill({ json: { launch_id: "l-915", entries: [{ session_id: "s1", prompt_id: "p1", role: "assistant", kind: "review", text: REVIEW, at: new Date(Date.now() - 120_000).toISOString() }] } }),
+  );
+}
+
+test("the agent's review is a page of its own, rendered as Markdown; back leads to the plan", { tag: ["@plans.review-page"] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await withReview(page);
+  await page.goto("/#/issues/m0x6A/rubato/915/review");
+  const review = page.getByTestId("review-page");
+  await expect(review.getByRole("heading", { name: "Risk map" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("main.page[data-view=\"review\"]")).toBeVisible();
+  await expect(page.locator("section.map")).toBeHidden();
+  await expect(page.locator("aside.panel")).toHaveCount(0);
+  await expect(review.getByRole("table")).toContainText("the approval crosses it");
+  await expect(review.getByTestId("review-by")).toContainText("By m0x6A's agent");
+  // A document's width, not the panel's 400 px.
+  const width = (await review.getByTestId("md-body").boundingBox())!.width;
+  expect(width, `the review is ${width}px wide`).toBeGreaterThan(700);
+  // Untrusted text: no image is asked for, no element from its HTML (ADR 0079).
+  await expect(review.locator("img")).toHaveCount(0);
+  await review.getByTestId("plan-text-raw").click();
+  await expect(review.locator("pre.draft-text")).toContainText("## Risk map");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915\/plan$/);
+  await expect(page.locator("section.map")).toBeVisible();
+  await page.goBack();
+  await expect(review).toBeVisible();
+  await review.getByRole("button", { name: "← the plan" }).click();
+  await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915\/plan$/);
+  // An overview still on its way when the test ends is not a failure.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

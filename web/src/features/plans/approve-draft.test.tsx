@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { issue, realMap } from "../../../test/fixtures.ts";
 import type { ApprovalState, DraftApproveRequest, DraftSummary, IssueSummary, LaunchLog, Me, SessionLogEntry, SessionState } from "../../protocol.ts";
 import { draftLaunches, newestOfKind, summaryText } from "./ApproveDraft.tsx";
+import { ReviewPage, reviewLaunches, reviewsOf } from "./ReviewPage.tsx";
 import { DraftSection, WhereItFits } from "./index.ts";
 
 afterEach(() => {
@@ -92,6 +93,9 @@ describe("approve a draft in Rubato (ADR 0054)", () => {
     await waitFor(() => expect(summaryBox()).toHaveValue("we chose the tmux paste\nand hook payloads."));
     expect(f).toHaveTextContent("The agent's review");
     expect(f).toHaveTextContent("Review: full — passed");
+    // The review reads on a page of its own (issue #380): here, one line and the way there.
+    expect(within(f).getByRole("link", { name: "Read the review" })).toHaveAttribute("href", "#/issues/m0x6A/rubato/122/review");
+    expect(f).not.toHaveTextContent("All rows checked.");
     expect(urls()).toContain(`/api/launches/${LAUNCH}/log`);
     expect(urls()).toContain(`/api/launches/${OLD_LAUNCH}/log`);
   });
@@ -178,5 +182,51 @@ describe("where the summary comes from", () => {
   it("reads only the owner's launched sessions on the draft's branch", () => {
     const i = drafted({}, { sessions: [session(), session({ user: "bob", launch_id: "other" }), session({ branch: "issue/122-else", launch_id: "elsewhere" }), session({ launch_id: null }), session()] });
     expect(draftLaunches(i, draft())).toEqual([LAUNCH]);
+  });
+});
+
+describe("the agent's design review as a page (issue #380)", () => {
+  const REF = { repo: "m0x6A/rubato", number: 122 };
+  const MD = "Review: full — passed\n\n## Risk map\n\n| Rank | Where |\n| --- | --- |\n| 1 | the seam |\n\n- **one** bullet\n\n<b>not html</b>";
+
+  it("renders the newest review as Markdown, raw one click away, earlier ones folded", async () => {
+    LOGS[LAUNCH] = [entry("review", MD), entry("summary", "Summary: s")];
+    LOGS[OLD_LAUNCH] = [entry("review", "Review: small — left open", earlier)];
+    serve();
+    const onBack = vi.fn();
+    render(<ReviewPage issueRef={REF} issue={drafted()} onBack={onBack} />);
+    const page = screen.getByTestId("review-page");
+    expect(await within(page).findByRole("heading", { name: "Risk map" })).toBeInTheDocument();
+    const body = within(page).getAllByTestId("md-body")[0] as HTMLElement;
+    expect(within(body).getByRole("table")).toBeInTheDocument();
+    expect(within(body).getByText("one").tagName).toBe("STRONG");
+    // Untrusted text: raw HTML shows as text, never as an element (ADR 0079).
+    expect(body.querySelector("b")).toBeNull();
+    expect(screen.getByTestId("review-by")).toHaveTextContent("By alice's agent");
+    expect(within(page).getByTestId("review-earlier")).toHaveTextContent("1 earlier review");
+    fireEvent.click(within(page).getAllByTestId("plan-text-raw")[0] as HTMLElement);
+    expect(page.querySelector("pre.draft-text")?.textContent).toBe(MD);
+    fireEvent.click(within(page).getByRole("button", { name: "← the plan" }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("says so when there is no review, and when the issue is not tracked", async () => {
+    LOGS[LAUNCH] = [entry("reply", "hello")];
+    LOGS[OLD_LAUNCH] = [];
+    serve();
+    const { unmount } = render(<ReviewPage issueRef={REF} issue={drafted()} onBack={() => {}} />);
+    expect(await screen.findByTestId("review-none")).toHaveTextContent("The agent has not replied with a Review: yet.");
+    unmount();
+    render(<ReviewPage issueRef={REF} issue={null} onBack={() => {}} />);
+    expect(screen.getByTestId("review-page")).toHaveTextContent("is not among the issues Rubato tracks");
+  });
+
+  it("reads each launched session once and orders reviews newest first", () => {
+    expect(reviewLaunches(drafted())).toEqual([{ launch: LAUNCH, owner: "alice" }, { launch: OLD_LAUNCH, owner: "alice" }]);
+    const old = entry("review", "Review: a", earlier);
+    const fresh = entry("review", "Review: b");
+    const got = reviewsOf([{ owner: "alice", entries: [old, entry("reply", "x")] }, { owner: "bob", entries: [fresh] }]);
+    console.log(`checked ${got.length} reviews`);
+    expect(got.map((r) => [r.owner, r.entry.text])).toEqual([["bob", "Review: b"], ["alice", "Review: a"]]);
   });
 });

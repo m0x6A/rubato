@@ -92,3 +92,12 @@ Feature: Plans
     When they read Accept plan
     Then it says why it cannot post, and gives the exact Approved: comment to post on the issue themselves
     And Review and approval names both ways to approve
+
+  @plans.review-page
+  Scenario: The agent's design review reads as a page of its own
+    Given an issue whose agent replied with a Review:
+    When a person chooses Read the review on its plan
+    Then the review takes the window as a document, rendered as Markdown, and the map and its panel do not show
+    And the raw text is one press away
+    When they go back
+    Then the issue's plan shows again, where approving is

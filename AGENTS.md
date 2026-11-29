@@ -183,7 +183,7 @@ launch      start a session through your own companion           POST /api/launc
 drafts      edit the map as one shared draft, in a view of its own (the changes, one next step, forms on demand), propose it         POST /api/map/draft/ops, DELETE /api/map/draft/ops/:seq, POST discard, restore, propose, withdraw, GET yaml
 findings    what the map and the plans disagree about, in a view of its own  (none)
 new_issue   "New issue here…": the form, pinned where begun      POST /api/issues
-plans       the plans board: proposed and open, Done on request, a row opens the plan in its issue; there: fit, Accept plan, drafts, plan text as Markdown (ADR 0079)    POST /api/plans/approve, GET /api/drafts/:id, GET /api/drafts/:id/revisions/:rev
+plans       the plans board: proposed and open, Done on request, a row opens the plan in its issue; there: fit, Accept plan, drafts, plan text as Markdown (ADR 0079); the agent's design review as a page of its own, as Markdown (issue #380)    POST /api/plans/approve, GET /api/drafts/:id, GET /api/drafts/:id/revisions/:rev
 repos       connected repos and how fresh each context graph source is, loose sessions; one repo: what it provides, its open pull requests and issues  (none)
 pulls       a repo's pull requests, a pull request's view as a page of its own, also from its issue, its description as Markdown (issue #382), merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
 status      every open issue with its pull requests and the workflow step each is on, failed first; a page of its own beside the map, a table across the window (ADR 0091, issue #378)  (none; asks pulls for the runs)

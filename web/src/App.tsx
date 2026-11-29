@@ -9,7 +9,7 @@ import { liveApi, subscribe, takeForgottenWorkspace } from "./features/live/inde
 import { NewIssueForm } from "./features/new_issue/index.ts";
 import { Discrepancies, Inspector, MapView, PlanInspector, type Take, TrafficVitals, buildGraph, discrepancies, mapApi, trafficVitals, unknownSentence } from "./features/map/index.ts";
 import { pinsApi } from "./features/pins/index.ts";
-import { PlansBoard, groupPlans } from "./features/plans/index.ts";
+import { PlansBoard, ReviewPage, groupPlans } from "./features/plans/index.ts";
 import { ConnectedRepos, RepoView } from "./features/repos/index.ts";
 import { PullView } from "./features/pulls/index.ts";
 import { StatusView, failedCount } from "./features/status/index.ts";
@@ -361,8 +361,8 @@ export function App() {
       // Up one level, never Back: a pasted link has no history to go back to. A page that took
       // the panel's place closes to where the person was.
       const here = currentRoute();
-      // A pull request's page has a way up of its own: Status, or its repo.
-      const up = here.view === "pull" || isIssuePull(here) ? parentOf(here) : isPage(here) ? { ...returnTo.current, sel: here.sel } : parentOf(here);
+      // A pull request's page and a review have a way up of their own: Status, the repo or the issue; the plan.
+      const up = here.view === "pull" || here.view === "review" || isIssuePull(here) ? parentOf(here) : isPage(here) ? { ...returnTo.current, sel: here.sel } : parentOf(here);
       if (!up) {
         return;
       }
@@ -684,6 +684,12 @@ export function App() {
                   <PullView repo={selected.pull_request.repo} number={selected.pull_request.number} refreshKey={overview.generated_at} />
                 </section>
               )
+            ) : route.view === "review" && overview && !operatorOnly ? (
+              <ReviewPage
+                issueRef={route.issue}
+                issue={overview.issues.find((i) => issueKey(i.issue) === issueKey(route.issue)) ?? null}
+                onBack={() => go({ view: "issue", issue: route.issue, section: "plan", from: null })}
+              />
             ) : route.view === "members" && myTenant && me ? (
               <MembersView tenant={myTenant} me={me.login} onClose={closePage} onNotice={(text) => setNotice(text)} />
             ) : route.view === "operator" || operatorOnly ? (

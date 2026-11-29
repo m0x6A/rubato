@@ -34,6 +34,8 @@ const EVERY: Route[] = [
   { view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null },
   { view: "pull", repo: "m0x6A/rubato", number: 917, from: "status", sel: null },
   { view: "status", sel: null },
+  { view: "review", issue: ISSUE, sel: null },
+  { view: "review", issue: ISSUE, sel: PART },
   { view: "issue", issue: { repo: "m0x6A/rubato", number: 373 }, section: "pr", from: "status", sel: null },
   { view: "findings", sel: null },
   { view: "settings", sel: null },
@@ -43,7 +45,7 @@ const EVERY: Route[] = [
   { view: "not-found", fragment: "/nowhere", sel: null },
 ];
 
-const KINDS = ["map", "territory", "draft", "issues", "issue", "new-issue", "plans", "companions", "pair", "repos", "repo", "pull", "status", "findings", "settings", "workspaces", "members", "operator", "not-found"];
+const KINDS = ["map", "territory", "draft", "issues", "issue", "new-issue", "plans", "companions", "pair", "repos", "repo", "pull", "status", "review", "findings", "settings", "workspaces", "members", "operator", "not-found"];
 
 /** How many of the routes survive `format` then `parse`, and which kinds they cover. */
 function roundTrips(routes: Route[]): { ok: number; kinds: Set<string> } {
@@ -144,6 +146,11 @@ describe("the view in the URL fragment (issue #357)", () => {
     expect(parentOf(pr)).toEqual({ ...pr, section: "overview" });
     expect(sameView(pr, { ...pr, section: "overview" })).toBe(false);
     expect(sameView({ ...pr, section: "plan" }, { ...pr, section: "room" })).toBe(true);
+    // The agent's design review is a page; its way up is the issue's plan (issue #380).
+    expect(parseRoute("#/issues/m0x6A/rubato/357/review")).toEqual({ view: "review", issue: ISSUE, sel: null });
+    expect(isPage({ view: "review", issue: ISSUE, sel: null })).toBe(true);
+    expect(parentOf({ view: "review", issue: ISSUE, sel: PART })).toEqual({ view: "issue", issue: ISSUE, section: "plan", from: null, sel: PART });
+    expect(parseRoute("#/issues/m0x6A/rubato/357/review?from=plans").view).toBe("not-found");
   });
 
   it("a new view is a new history entry; another selection on the same view is not", () => {

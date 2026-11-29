@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { DraftApproveResponse, DraftSummary, IssueSummary, Me, SessionLogEntry } from "../../protocol.ts";
 import { ApiError, failureText } from "../../shared/api.ts";
 import { relative } from "../../shared/format.ts";
+import { currentRoute, formatRoute } from "../../shared/route.ts";
 import { chatApi } from "../chat/index.ts";
 import { DRAFT_APPROVE_REFUSAL, planDraftsApi, refusalReason } from "./api.ts";
 
@@ -139,16 +140,17 @@ export function ApproveDraft({ issue, d, me, rev }: Props) {
     <section className="approve-draft" aria-labelledby={heading} data-testid="approve-draft">
       <h4 id={heading}>Approve revision {rev}</h4>
       {discussion?.review && (
-        <details className="draft-review">
-          <summary>
-            The agent's review,{" "}
-            <time dateTime={discussion.review.at} title={new Date(discussion.review.at).toLocaleString()}>
-              {relative(discussion.review.at)}
-            </time>
-            : {discussion.review.text.split("\n")[0]}
-          </summary>
-          <pre className="draft-text">{discussion.review.text}</pre>
-        </details>
+        // The review is a document: it reads on a page of its own (issue #380), not folded in here.
+        <p className="draft-review" data-testid="draft-review">
+          The agent's review,{" "}
+          <time dateTime={discussion.review.at} title={new Date(discussion.review.at).toLocaleString()}>
+            {relative(discussion.review.at)}
+          </time>
+          : {discussion.review.text.split("\n")[0]}{" "}
+          <a href={formatRoute({ view: "review", issue: issue.issue, sel: currentRoute().sel })} data-testid="read-review">
+            Read the review
+          </a>
+        </p>
       )}
       {discussion && !discussion.review && <p className="muted">The agent has not replied with a Review: yet.</p>}
       <label htmlFor={summaryId}>Summary of the discussion</label>
