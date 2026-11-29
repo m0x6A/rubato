@@ -39,3 +39,51 @@ test("a pull request lists on the Repos tab, opens, and merges into the reposito
   await expect(view).toContainText("merged");
   await expect(view.getByTestId("merge-why-not")).toHaveText("It is not open.");
 });
+
+// Issue #382: an issue's pull request reads on a page of its own, its description as Markdown.
+// No seeded issue has a pull request, so #915 is given the seeded #917 here, with a description.
+test("an issue's pull request opens as a page, its description rendered; Back returns to the issue", { tag: ["@pulls.page-from-issue", "@issues.parts"] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const BODY = "## What changed\n\n- the **approval** crosses the seam\n- one new table\n\n| File | Why |\n| --- | --- |\n| app.rs | the route |\n\n<img src=\"https://example.invalid/x.png\"><b>not markup</b>";
+  await page.route("**/api/t/default/w/default/overview", async (route) => {
+    const res = await route.fetch();
+    const o = await res.json();
+    for (const issue of o.issues ?? []) {
+      if (issue.issue.number === 915) {
+        issue.pull_request = { repo: "m0x6A/rubato", number: 917, branch: "issue/917-pull", open: true, draft: false, head_sha: "h", checks: "none", url: "https://github.com/m0x6A/rubato/pull/917", updated_at: new Date().toISOString() };
+      }
+    }
+    await route.fulfill({ response: res, json: o });
+  });
+  await page.route("**/pulls/m0x6A/rubato/917", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), body: BODY } });
+  });
+  await page.goto("/#/issues/m0x6A/rubato/915");
+  await page.getByTestId("issue-detail").getByTestId("open-pull-view").click();
+  await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915\/pr$/);
+  await expect(page.locator("main.page[data-view=\"issue\"]")).toBeVisible();
+  await expect(page.locator("section.map")).toBeHidden();
+  await expect(page.locator("aside.panel")).toHaveCount(0);
+  const view = page.getByTestId("pull-view");
+  const body = view.getByTestId("pull-body");
+  await expect(body.getByRole("heading", { name: "What changed" })).toBeVisible({ timeout: 30_000 });
+  await expect(body.getByRole("listitem")).toHaveCount(2);
+  await expect(body.getByRole("table")).toContainText("the route");
+  // Untrusted text (ADR 0079): no image is asked for, its HTML is text.
+  await expect(body.locator("img, b")).toHaveCount(0);
+  await expect(body).toContainText("<b>not markup</b>");
+  const width = (await view.boundingBox())!.width;
+  expect(width, `the pull request is ${width}px wide`).toBeGreaterThan(900);
+  // Back is one step: the issue, beside the map.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915$/);
+  await expect(page.getByTestId("issue-detail")).toBeVisible();
+  await expect(page.locator("section.map")).toBeVisible();
+  // And the page's own way back, and Escape, lead there too.
+  await page.goForward();
+  await page.getByRole("button", { name: "← m0x6A/rubato#915" }).click();
+  await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915$/);
+  // An overview still on its way when the test ends is not a failure.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

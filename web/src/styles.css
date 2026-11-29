@@ -999,6 +999,11 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 .places button { padding: 6px 10px; }
 .tabs button.active .tab-count.failed { border-color: var(--bad); color: var(--bad-ink); }
 .page[data-view="status"] > * { max-width: 1280px; }
+/* A pull request's page (issue #382): room to read it, its description as a document. */
+.page[data-view="pull"] > *, .page[data-view="issue"] > * { max-width: 1040px; }
+.pull-body { margin: 12px 0; padding: 4px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.pull-body .md-body { max-width: none; padding: 4px 0; }
+.page .pull-view > h3 { margin: 4px 0 8px; font-family: var(--font-ui); font-size: 20px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: -0.01em; color: var(--ink); }
 .page[data-view="status"] h2 { margin: 0 0 12px; font-size: 15px; }
 .status-scroll { overflow-x: auto; }
 .status-table { width: 100%; border-collapse: collapse; font-size: 13px; }

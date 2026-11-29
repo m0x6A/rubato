@@ -124,7 +124,7 @@ describe("the view in the URL fragment (issue #357)", () => {
     // Opened from Status (#373), an issue and a pull request close to Status.
     expect(parseRoute("#/status")).toEqual({ view: "status", sel: null });
     expect(parentOf({ view: "status", sel: null })).toBeNull();
-    expect(parentOf({ view: "issue", issue: ISSUE, section: "pr", from: "status", sel: null })).toEqual({ view: "status", sel: null });
+    expect(parentOf({ view: "issue", issue: ISSUE, section: "plan", from: "status", sel: null })).toEqual({ view: "status", sel: null });
     expect(parentOf({ view: "pull", repo: "m0x6A/rubato", number: 917, from: "status", sel: PART })).toEqual({ view: "status", sel: PART });
     expect(formatRoute({ view: "pull", repo: "m0x6A/rubato", number: 917, from: "status", sel: null })).toBe("#/pulls/m0x6A/rubato/917?from=status");
     expect(parseRoute("#/pulls/m0x6A/rubato/917?from=plans").view).toBe("not-found");
@@ -138,6 +138,12 @@ describe("the view in the URL fragment (issue #357)", () => {
     expect(isPage({ view: "status", sel: null })).toBe(true);
     expect(isPage({ view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null })).toBe(true);
     expect(isPage({ view: "issue", issue: ISSUE, section: "overview", from: "status", sel: null })).toBe(false);
+    // An issue's pull request is the pull request's page (issue #382): it closes to the issue, and going there is a step for Back.
+    const pr: Route = { view: "issue", issue: ISSUE, section: "pr", from: "plans", sel: PART };
+    expect(isPage(pr)).toBe(true);
+    expect(parentOf(pr)).toEqual({ ...pr, section: "overview" });
+    expect(sameView(pr, { ...pr, section: "overview" })).toBe(false);
+    expect(sameView({ ...pr, section: "plan" }, { ...pr, section: "room" })).toBe(true);
   });
 
   it("a new view is a new history entry; another selection on the same view is not", () => {

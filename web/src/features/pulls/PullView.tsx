@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import type { IssueRef, PullDetail } from "../../protocol.ts";
 import { relative } from "../../shared/format.ts";
 import { checksBadge } from "./PullList.tsx";
 import { MergeButton } from "./MergeButton.tsx";
 import { pullsApi, refusalOf } from "./api.ts";
 
+const Markdown = lazy(() => import("../../shared/Markdown.tsx"));
+
 /** A pull request's view (design 82 §5): read when opened and again when `refreshKey` changes
- * (a new overview after a merge or a poll). Title and body are text, never markup. */
+ * (a new overview after a merge or a poll). The title is text; the description is rendered as
+ * Markdown under the rules of plan text (ADR 0079, issue #382): its HTML shows as text. */
 export function PullView({ repo, number, refreshKey, onOpenIssue }: { repo: string; number: number; refreshKey?: string | undefined; onOpenIssue?: ((i: IssueRef) => void) | undefined }) {
   const [detail, setDetail] = useState<PullDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +73,14 @@ export function PullView({ repo, number, refreshKey, onOpenIssue }: { repo: stri
           )}
         </p>
       )}
-      {d.body && <p className="pull-body" style={{ whiteSpace: "pre-wrap" }} data-testid="pull-body">{d.body}</p>}
+      {d.body && (
+        <div className="pull-body" data-testid="pull-body">
+          {/* As written while the renderer loads. */}
+          <Suspense fallback={<p style={{ whiteSpace: "pre-wrap" }}>{d.body}</p>}>
+            <Markdown text={d.body} />
+          </Suspense>
+        </div>
+      )}
       <h4>
         Checks <span className={checks.cls}>{checks.text}</span>
       </h4>

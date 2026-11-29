@@ -25,3 +25,12 @@ Feature: Pull requests
   Scenario: Merge is off, with the reason, when Rubato would refuse it
     Given a pull request that is a draft, red, conflicting, or whose plan is not approved at its head
     Then Merge is off and says why
+
+  @pulls.page-from-issue
+  Scenario: An issue's pull request reads on a page of its own, its description as a document
+    Given an issue with a pull request whose description has headings, a list and a table
+    When a person chooses Pull request on the issue
+    Then the pull request takes the window, and the map and its panel do not show
+    And the description is rendered as Markdown, with any HTML in it shown as text
+    When they go back
+    Then the issue shows again beside the map

@@ -47,4 +47,5 @@ Feature: Issues
     Given an issue with a plan and a session
     When a person opens it
     Then they see its overview, and can choose its plan, its room, its sessions, and its pull request when it has one
+    And its pull request opens on the pull request's own page
     And what they typed in one part is still there when they come back to it

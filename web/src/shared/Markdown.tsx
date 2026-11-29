@@ -2,12 +2,13 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 /**
- * Plan text as a document (ADR 0079). The text is untrusted: a plan may come from an imported
- * branch. So no raw HTML (it shows as text), no images (a link with the alt text, so opening a
+ * Text someone wrote, as a document: plan text (ADR 0079) and a pull request's description
+ * (issue #382). The text is untrusted: a plan may come from an imported branch, a description
+ * from anyone who can open a pull request. So no raw HTML (it shows as text), no images (a link with the alt text, so opening a
  * plan asks no other host for anything), links through react-markdown's URL filter and into a
  * new tab, and code blocks, Mermaid included, as code.
  *
- * Loaded lazily by `PlanText`, so the first paint does not pay for the parser.
+ * Loaded lazily by `PlanText` and `PullView`, so the first paint does not pay for the parser.
  */
 export default function Markdown({ text }: { text: string }) {
   return (

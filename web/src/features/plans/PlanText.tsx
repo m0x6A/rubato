@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from "react";
 
-const Markdown = lazy(() => import("./Markdown.tsx"));
+const Markdown = lazy(() => import("../../shared/Markdown.tsx"));
 
 const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 

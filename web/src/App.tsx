@@ -26,7 +26,7 @@ import { issueKey, relative } from "./shared/format.ts";
 import { concernsUs, currentTenant, forgetTenant, learnTenants, setTenant, setWorkspace } from "./shared/workspace.ts";
 import { liveMap } from "./shared/map.ts";
 import { PANEL_ACTION, type PanelSize, nextPanelSize, readPanelSize, storePanelSize, useSideBySide } from "./shared/panel.ts";
-import { HOME, type Route, type View, currentRoute, isPage, navigate, parentOf, useRoute } from "./shared/route.ts";
+import { HOME, type Route, type View, currentRoute, isIssuePull, isPage, navigate, parentOf, useRoute } from "./shared/route.ts";
 
 type Tab = "issues" | "plans" | "companions" | "repos";
 
@@ -362,7 +362,7 @@ export function App() {
       // the panel's place closes to where the person was.
       const here = currentRoute();
       // A pull request's page has a way up of its own: Status, or its repo.
-      const up = here.view === "pull" ? parentOf(here) : isPage(here) ? { ...returnTo.current, sel: here.sel } : parentOf(here);
+      const up = here.view === "pull" || isIssuePull(here) ? parentOf(here) : isPage(here) ? { ...returnTo.current, sel: here.sel } : parentOf(here);
       if (!up) {
         return;
       }
@@ -525,6 +525,14 @@ export function App() {
   const panelSize: PanelSize = sideBySide ? storedPanelSize : "normal";
 
   // After every hook: the login page replaces the whole shell.
+  // A link to the pull request of an issue that has none (or that Rubato does not track here)
+  // shows the issue's overview, which says so.
+  useEffect(() => {
+    if (overview && route.view === "issue" && route.section === "pr" && !overview.issues.find((i) => issueKey(i.issue) === issueKey(route.issue))?.pull_request) {
+      navigate({ ...route, section: "overview" }, { replace: true });
+    }
+  }, [overview, route]);
+
   if (needsLogin) {
     return <LoginPage />;
   }
@@ -664,6 +672,18 @@ export function App() {
                 </p>
                 <PullView repo={route.repo} number={route.number} refreshKey={overview.generated_at} onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: route.from })} />
               </section>
+            ) : route.view === "issue" && overview && !operatorOnly ? (
+              // An issue's pull request (issue #382). One with none is sent to its overview, below.
+              selected?.pull_request && (
+                <section data-testid="pull-page" aria-label={`Pull request ${selected.pull_request.repo}#${selected.pull_request.number}`}>
+                  <p>
+                    <button type="button" onClick={() => go({ view: "issue", issue: selected.issue, section: "overview", from: route.from })}>
+                      ← {issueKey(selected.issue)}
+                    </button>
+                  </p>
+                  <PullView repo={selected.pull_request.repo} number={selected.pull_request.number} refreshKey={overview.generated_at} />
+                </section>
+              )
             ) : route.view === "members" && myTenant && me ? (
               <MembersView tenant={myTenant} me={me.login} onClose={closePage} onNotice={(text) => setNotice(text)} />
             ) : route.view === "operator" || operatorOnly ? (

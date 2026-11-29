@@ -259,20 +259,26 @@ export function formatRoute(route: Route): string {
   return `#${path}${query ? `?${query}` : ""}`;
 }
 
+/** An issue's pull request: the pull request's page, reached from its issue (issue #382). */
+export function isIssuePull(route: Route): boolean {
+  return route.view === "issue" && route.section === "pr";
+}
+
 /**
  * The views that are a page of their own, with the map and the panel hidden: the settings, the
  * people, the operator's, and Status with the pull request's view (issue #378).
  */
 export function isPage(route: Route): boolean {
-  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "pull";
+  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "pull" || isIssuePull(route);
 }
 
 /**
  * Whether two routes show the same view, whatever is selected on the map. An issue is one view
- * whichever of its sections shows: moving between them is not a step for Back.
+ * whichever of its sections shows: moving between them is not a step for Back. Its pull request
+ * is a page of its own, so going there is one.
  */
 export function sameView(a: Route, b: Route): boolean {
-  const flat = (r: Route): Route => (r.view === "issue" ? { ...r, section: "overview", from: null, sel: null } : { ...r, sel: null });
+  const flat = (r: Route): Route => (r.view === "issue" ? { ...r, section: r.section === "pr" ? "pr" : "overview", from: null, sel: null } : { ...r, sel: null });
   return formatRoute(flat(a)) === formatRoute(flat(b));
 }
 
@@ -283,6 +289,10 @@ export function sameView(a: Route, b: Route): boolean {
 export function parentOf(route: Route): Route | null {
   switch (route.view) {
     case "issue":
+      // The pull request's page closes to its issue.
+      if (route.section === "pr") {
+        return { ...route, section: "overview" };
+      }
       if (route.from === "status") {
         return { view: "status", sel: route.sel };
       }
