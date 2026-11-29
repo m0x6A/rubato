@@ -306,6 +306,9 @@ pub mod metric {
     pub const GITHUB_CATCHUP_LAST_CHANGE_AT: &str = "rubato.github.catchup.last_change_at";
     /// Pull request views by outcome (`cached`, `fetched`, `failed`), issue #82, ADR 0034.
     pub const PULLS_VIEW_FETCHES: &str = "rubato.pulls.view_fetches";
+    /// Reads of a pull request's workflow runs by outcome (`cached`, `fetched`, `fallback`,
+    /// `failed`, `throttled`, `no_pull`), issue #373, ADR 0091.
+    pub const PULLS_RUNS_FETCHES: &str = "rubato.pulls.runs_fetches";
     /// Merges sent and not confirmed for more than 120 s (ADR 0033), every poll tick.
     pub const PULLS_MERGES_OPENING: &str = "rubato.pulls.merges_opening";
     /// Speech calls by `rubato.voice.op`, `rubato.outcome` and `rubato.voice.provider` (ADR 0073);
@@ -659,6 +662,7 @@ pub fn all_names() -> Vec<&'static str> {
         metric::GITHUB_CATCHUP_CHANGES,
         metric::GITHUB_CATCHUP_LAST_CHANGE_AT,
         metric::PULLS_VIEW_FETCHES,
+        metric::PULLS_RUNS_FETCHES,
         metric::PULLS_MERGES_OPENING,
         metric::MCP_CALLS,
         metric::MCP_REPORTS,

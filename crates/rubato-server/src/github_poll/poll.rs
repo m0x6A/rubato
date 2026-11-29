@@ -510,6 +510,26 @@ pub async fn poll_comments(app: &App, issue: &IssueRef) -> Result<CommentsRead> 
     Ok(read)
 }
 
+/// What each tenant's installations last said of their rate limit, kept for readers that
+/// spend it on demand (ADR 0091). In memory: the gauge is the record.
+#[derive(Default)]
+pub struct RateSeen(std::sync::Mutex<std::collections::HashMap<String, Vec<(u64, u64)>>>);
+
+/// Whether an installation of `tenant` had less than half of its rate limit left at the last
+/// read. Not known reads as not low.
+pub fn rate_limit_low(app: &App, tenant: &crate::kernel::tenancy::TenantId) -> bool {
+    app.slots
+        .get::<RateSeen>()
+        .0
+        .lock()
+        .unwrap()
+        .get(tenant.as_str())
+        .is_some_and(|seen| {
+            seen.iter()
+                .any(|(rem, limit)| *limit > 0 && rem * 2 < *limit)
+        })
+}
+
 /// Each installation's own budget (design §5.3): every installation has its own, so the gauge
 /// carries `rubato.github.installation` (absent with one context) and `rubato.tenant`.
 pub async fn record_rate_limit(app: &App) {
@@ -525,6 +545,7 @@ pub async fn record_rate_limit(app: &App) {
     app.metrics
         .installations_suspended
         .record(suspended as u64, &[]);
+    let mut seen: std::collections::HashMap<String, Vec<(u64, u64)>> = Default::default();
     for live in app.github.live() {
         let mut labels = vec![KeyValue::new(attr::TENANT, live.tenant.to_string())];
         if let Some(id) = live.installation {
@@ -535,6 +556,9 @@ pub async fn record_rate_limit(app: &App) {
             Ok((remaining, limit)) => {
                 app.metrics.rate_limit_remaining.record(remaining, &labels);
                 app.metrics.rate_limit_limit.record(limit, &labels);
+                seen.entry(live.tenant.to_string())
+                    .or_default()
+                    .push((remaining, limit));
                 if limit > 0 && remaining * 10 < limit {
                     tracing::warn!(
                         remaining,
@@ -555,4 +579,5 @@ pub async fn record_rate_limit(app: &App) {
             ),
         }
     }
+    *app.slots.get::<RateSeen>().0.lock().unwrap() = seen;
 }

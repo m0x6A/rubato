@@ -167,6 +167,10 @@ fn tenant_routes() -> Vec<TenantRoute> {
         ),
         ws(pull_routes::PULL, vec![(M::GET, get(pulls::pull_view))]),
         ws(
+            pull_routes::PULL_RUNS,
+            vec![(M::GET, get(pulls::pull_runs))],
+        ),
+        ws(
             pull_routes::PULLS_MERGE,
             vec![(M::POST, post(pulls::merge))],
         ),
@@ -655,6 +659,13 @@ mod tests {
             (
                 Method::GET,
                 pull_routes::PULL
+                    .replace("{owner}", "m0x6A")
+                    .replace("{repo}", "rubato")
+                    .replace("{number}", "1"),
+            ),
+            (
+                Method::GET,
+                pull_routes::PULL_RUNS
                     .replace("{owner}", "m0x6A")
                     .replace("{repo}", "rubato")
                     .replace("{number}", "1"),

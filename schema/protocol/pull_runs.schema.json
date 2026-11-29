@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PullRuns",
+  "description": "A pull request's workflow runs at its head (`GET` [`routes::PULL_RUNS`], ADR 0091), read\nfrom GitHub when someone looks and kept in memory. Facts shown beside an issue; never an\ninput to progress.",
+  "type": "object",
+  "properties": {
+    "cut": {
+      "description": "There is more than was read: a full page, or more runs needing their jobs than are read.",
+      "type": "boolean",
+      "default": false
+    },
+    "head_sha": {
+      "description": "The head the runs are of.",
+      "type": "string"
+    },
+    "number": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "read_at": {
+      "description": "When GitHub was read for this answer.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "runs": {
+      "description": "Failed first, then unfinished, then the rest; by name inside each.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkflowRun"
+      }
+    },
+    "source": {
+      "$ref": "#/$defs/RunsSource"
+    }
+  },
+  "required": [
+    "repo",
+    "number",
+    "head_sha",
+    "source",
+    "read_at"
+  ],
+  "$defs": {
+    "RunPoint": {
+      "description": "The place in a workflow run a reader should look (ADR 0091): the job and step it failed\nat, or the ones it is on.",
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "string"
+        },
+        "more_failed": {
+          "description": "Other jobs of the run that failed too.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "step": {
+          "description": "Absent when GitHub has not listed the job's steps yet, or the job only waits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "step_number": {
+          "description": "The step's number as GitHub counts them, from 1.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "steps_total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "url": {
+          "description": "The job on GitHub.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job",
+        "url"
+      ]
+    },
+    "RunsSource": {
+      "description": "Where a [`PullRuns`] answer came from.",
+      "oneOf": [
+        {
+          "description": "GitHub Actions workflow runs, with the job and step of each unfinished or failed one.",
+          "type": "string",
+          "const": "actions"
+        },
+        {
+          "description": "The installation may not read Actions: check runs at the head, one per run, no steps.",
+          "type": "string",
+          "const": "checks"
+        }
+      ]
+    },
+    "WorkflowRun": {
+      "description": "One workflow run at a pull request's head; with [`RunsSource::Checks`], one check run.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Absent for a run that passed, one whose jobs were not read, and with the checks source.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "description": "1 unless the run was run again.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "conclusion": {
+          "description": "`success`, `failure`, `cancelled`, … once completed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The workflow's name; the check's name when the source is checks.",
+          "type": "string"
+        },
+        "status": {
+          "description": "`queued`, `in_progress` or `completed`, as GitHub says.",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "url",
+        "attempt"
+      ]
+    }
+  }
+}

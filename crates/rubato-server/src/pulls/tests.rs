@@ -20,16 +20,16 @@ use rubato_protocol::{ChecksStatus, SystemMap};
 use serde_json::Value;
 use std::sync::Arc;
 
-const REPO: &str = "m0x6A/rubato";
+pub(super) const REPO: &str = "m0x6A/rubato";
 const BRANCH: &str = "issue/82-x";
 
-struct H {
-    app: App,
-    github: Arc<FakeGitHub>,
+pub(super) struct H {
+    pub(super) app: App,
+    pub(super) github: Arc<FakeGitHub>,
     _tmp: tempfile::TempDir,
 }
 
-async fn harness() -> H {
+pub(super) async fn harness() -> H {
     let tmp = tempfile::tempdir().unwrap();
     let url = format!("sqlite://{}/t.db?mode=rwc", tmp.path().display());
     let pool = connect(&url).await.unwrap();
@@ -127,7 +127,7 @@ async fn view(
     .map_err(|(s, Json(v))| (s, v))
 }
 
-fn calls(h: &H, kind: &str) -> usize {
+pub(super) fn calls(h: &H, kind: &str) -> usize {
     h.github.calls().iter().filter(|(k, _)| *k == kind).count()
 }
 

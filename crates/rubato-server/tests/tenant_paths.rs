@@ -478,6 +478,7 @@ async fn every_tenant_route_with_an_id_in_its_path_reads_it() {
         (DELETE, w("/api/map/draft/ops/1"), None),
         (DELETE, w("/api/traffic/dismissals/1"), None),
         (GET, w("/api/pulls/acme/api/1"), None),
+        (GET, w("/api/pulls/acme/api/1/runs"), None),
     ];
     for (method, path, body) in &routes {
         let (status, text) = h.call("ada", method.clone(), path, body.clone()).await;
@@ -681,6 +682,9 @@ fn fixture(method: &Method, template: &str) -> Option<(String, Case)> {
             rest.into(),
             Foreign(room(serde_json::json!({"plan_sha": "sha"}))),
         ),
+        ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}/runs") => {
+            ("/w/{ws}/pulls/bcorp/web/1/runs".into(), Foreign(None))
+        }
         ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}") => {
             ("/w/{ws}/pulls/bcorp/web/1".into(), Foreign(None))
         }
