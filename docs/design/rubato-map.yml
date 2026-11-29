@@ -1,331 +1,580 @@
-# Rubato's own system map. Every id here is one that plans, pins and the plan check may use.
-# Shape: first draft of schema/system-map.schema.json (docs/plans/v0.md, task 2).
+# The team's system map. Every id here is one that plans, pins and the plan check may use.
+# This file was written by Rubato from a map draft: comments are not kept across a proposal.
 version: 1
 name: rubato
-owner_rule: >
-  The owner side of a seam is the node whose team is woken when the seam breaks.
-  For a seam with an external node, the owner is always the Rubato side.
-
+owner_rule: |
+  The owner side of a seam is the node whose team is woken when the seam breaks. For a seam with an external node, the owner is always the Rubato side.
 repos:
-  - name: m0x6A/rubato
-    plan_path: docs/plans/{issue}.md
-
+- name: m0x6A/rubato
+  plan_path: docs/plans/{issue}.md
 nodes:
-  - id: rubato-protocol
-    kind: contract
-    repo: m0x6A/rubato
-    path: crates/rubato-protocol
-    description: Shared serde types, JSON Schema export, OTel attribute names and limits. No I/O.
-
-  - id: rubato-companion
-    kind: context
-    service: { namespace: rubato, name: rubato-companion }
-    repo: m0x6A/rubato
-    path: crates/rubato-companion
-    description: One per developer machine. Outbound only. Runs tmux, git worktree and claude for its paired user.
-
-  - id: rubato-server
-    kind: context
-    service: { namespace: rubato, name: rubato-server }
-    repo: m0x6A/rubato
-    path: crates/rubato-server
-    description: One per server, holding one or more tenants, each its own installations, workspaces and members (ADR 0087). Map, pins, plans, progress derivation, decisions, GitHub OAuth, websocket fan-out, embeds web.
-
-  - id: web
-    kind: context
-    service: { namespace: rubato, name: web }
-    repo: m0x6A/rubato
-    path: web
-    description: React map view served by the server.
-
-  - id: skill-rubato
-    kind: context
-    service: { namespace: rubato, name: rubato }
-    repo: m0x6A/rubato
-    path: skills/rubato
-    description: Claude Code skill installed in every connected repo. Loads map and ADRs, writes the plan, ships hook config.
-
-  - id: plan-check
-    kind: context
-    service: { namespace: rubato, name: plan-check }
-    repo: m0x6A/rubato
-    path: actions/plan-check
-    description: GitHub Action. Fails a PR whose plan names an unknown id or lacks an O-row per seam.
-
-  - id: plan-file
-    kind: contract
-    service: { name: plan-file }
-    repo: m0x6A/rubato
-    path: schema/plan.schema.json
-    description: The plan Markdown on an issue branch. Affected-parts and O-rows tables parsed to JSON.
-
-  - id: system-map
-    kind: contract
-    service: { name: system-map }
-    repo: m0x6A/rubato
-    path: schema/system-map.schema.json
-    description: A team's system-map.yml. Node and seam ids referenced by pins and plans.
-
-  - id: github
-    kind: external
-    service: { name: github }
-    description: Issues, comments, PRs, checks, OAuth, REST, Projects v2 GraphQL, plan files on branches.
-
-  - id: tmux-ide
-    kind: external
-    retired: "0070"
-    description: "Retired by ADR 0070: the companion runs tmux and git itself and no longer calls tmux-ide. The id stays so merged plans that name it still check (plan 147 Q1)."
-
-  - id: claude-code
-    kind: external
-    service: { namespace: rubato, name: claude-code }
-    description: The only agent in v0. Hooks are the event source; a launched session also reports on purpose over MCP to its own companion (ADR 0071). Authenticated by the developer's login or an API key (ADR 0076). Exports its own OTel.
-
-  - id: livekit
-    kind: external
-    description: "Self-hosted WebRTC media server (Apache 2.0) beside Rubato, run by the team, never started by Rubato. Carries a plan room's voice channel between browsers, behind the voice flag (ADR 0073)."
-
-  - id: speech-provider
-    kind: external
-    description: "Speech-to-text and text-to-speech over an OpenAI-compatible HTTP API, local (Speaches, whisper.cpp, Kokoro) or hosted, chosen by configuration (ADR 0073)."
-
-  - id: service-graph
-    kind: external
-    description: "A Prometheus-compatible query API (Mimir, Prometheus) holding the OpenTelemetry servicegraph connector's call and failed-call counts, run by the team. Each workspace names its own in its traffic settings (ADRs 0040, 0075)."
-
+- id: rubato-protocol
+  kind: contract
+  repo: m0x6A/rubato
+  path: crates/rubato-protocol
+  description: Shared serde types, JSON Schema export, OTel attribute names and limits. No I/O.
+- id: rubato-companion
+  kind: context
+  repo: m0x6A/rubato
+  path: crates/rubato-companion
+  description: One per developer machine. Outbound only. Runs tmux, git worktree and claude for its paired user.
+- id: rubato-server
+  kind: context
+  repo: m0x6A/rubato
+  path: crates/rubato-server
+  description: One per team. Map, pins, plans, progress derivation, decisions, GitHub OAuth, websocket fan-out, embeds web.
+- id: web
+  kind: context
+  repo: m0x6A/rubato
+  path: web
+  description: React map view served by the server.
+  service:
+    namespace: rubato
+    name: web
+- id: skill-rubato
+  kind: context
+  repo: m0x6A/rubato
+  path: skills/rubato
+  description: Claude Code skill installed in every connected repo. Loads map and ADRs, writes the plan, ships hook config.
+- id: plan-check
+  kind: context
+  repo: m0x6A/rubato
+  path: actions/plan-check
+  description: GitHub Action. Fails a PR whose plan names an unknown id or lacks an O-row per seam.
+- id: plan-file
+  kind: contract
+  repo: m0x6A/rubato
+  path: schema/plan.schema.json
+  description: The plan Markdown on an issue branch. Affected-parts and O-rows tables parsed to JSON.
+- id: system-map
+  kind: contract
+  repo: m0x6A/rubato
+  path: schema/system-map.schema.json
+  description: A team's system-map.yml. Node and seam ids referenced by pins and plans.
+- id: github
+  kind: external
+  description: Issues, comments, PRs, checks, OAuth, REST, Projects v2 GraphQL, plan files on branches.
+- id: tmux-ide
+  kind: external
+  description: 'Retired by ADR 0070: the companion runs tmux and git itself and no longer calls tmux-ide. The id stays so merged plans that name it still check (plan 147 Q1).'
+  retired: '0070'
+- id: claude-code
+  kind: external
+  description: The only agent in v0. Hooks are the event source; a launched session also reports on purpose over MCP to its own companion (ADR 0071). Authenticated by the developer's login or an API key (ADR 0076). Exports its own OTel.
+  service:
+    namespace: rubato
+    name: claude-code
+- id: livekit
+  kind: external
+  description: Self-hosted WebRTC media server (Apache 2.0) beside Rubato, run by the team, never started by Rubato. Carries a plan room's voice channel between browsers, behind the voice flag (ADR 0073).
+- id: speech-provider
+  kind: external
+  description: Speech-to-text and text-to-speech over an OpenAI-compatible HTTP API, local (Speaches, whisper.cpp, Kokoro) or hosted, chosen by configuration (ADR 0073).
+- id: service-graph
+  kind: external
+  description: A Prometheus-compatible query API (Mimir, Prometheus) holding the OpenTelemetry servicegraph connector's call and failed-call counts, run by the team. Each workspace names its own in its traffic settings (ADRs 0040, 0075).
 seams:
-  - id: companion-server
+- id: companion-server
+  from: rubato-companion
+  to: rubato-server
+  carries: CompanionMessage / ServerMessage envelopes, JSON over one outbound websocket; behind the context graph flag, one GET over the server URL for a graph snapshot, with the pairing token (ADR 0086)
+  owner: rubato-server
+  guard: protocol JSON Schema snapshot test; both suites replay crates/rubato-protocol/fixtures/
+  description: Each companion reports what its sessions are doing, and receives launch commands and messages for its own user's sessions only. The companion always dials out.
+  flows:
+  - kind: data
     from: rubato-companion
     to: rubato-server
-    carries: "CompanionMessage / ServerMessage envelopes, JSON over one outbound websocket; behind the context graph flag, one GET over the server URL for a graph snapshot, with the pairing token (ADR 0086)"
-    owner: rubato-server
-    guard: protocol JSON Schema snapshot test; both suites replay crates/rubato-protocol/fixtures/
-    description: "Each companion reports what its sessions are doing, and receives launch commands and messages for its own user's sessions only. The companion always dials out."
-    flows:
-      - { kind: data, from: rubato-companion, to: rubato-server, carries: "SessionState snapshots, HookEvent (trimmed; the prompt and last reply of launched sessions), Heartbeat, StaleSession, LaunchResult, CapHit, SessionMessageResult, plan draft bundles, RoomReply, capabilities, AgentReport (what a launched agent says it is doing, ADR 0071), FleetRequest from a person's own lead launch behind the orchestrator flag (ADR 0072); each envelope may carry the W3C trace context of its send (ADR 0081)" }
-      - { kind: data, from: rubato-server, to: rubato-companion, carries: "PlanStatus of each session the paired user launched, for its MCP answers (ADR 0071); FleetResult to a lead's request (ADR 0072)" }
-      - { kind: data, from: rubato-server, to: rubato-companion, carries: "behind the context graph flag, a graph source's snapshot, fetched by the companion over the server URL with its pairing token, for a tenant its owner is a member of (ADR 0086, ADR 0087)" }
-      - { kind: control, from: rubato-server, to: rubato-companion, carries: "behind the context graph flag, GraphSources: each source's head, content hash and counts, after Welcome and on change (ADR 0086)" }
-      - { kind: control, from: rubato-server, to: rubato-companion, carries: "LaunchCommand, for the paired user only; a lead, or a worker its lead asked for, behind the orchestrator flag (ADR 0072)" }
-      - { kind: control, from: rubato-server, to: rubato-companion, carries: "Welcome with limits, server capabilities and the last sequence seen; acks" }
-      - { kind: control, from: rubato-server, to: rubato-companion, carries: "SessionMessage for a session the paired user launched: chat, plan_approved, room_turn; a lead's chat to a worker it launched, and fleet notices to a lead (ADR 0072)" }
-
-  - id: server-github
+    carries: SessionState snapshots, HookEvent (trimmed; the prompt and last reply of launched sessions), Heartbeat, StaleSession, LaunchResult, CapHit, SessionMessageResult, plan draft bundles, RoomReply, capabilities, AgentReport (what a launched agent says it is doing, ADR 0071), FleetRequest from a person's own lead launch behind the orchestrator flag (ADR 0072); each envelope may carry the W3C trace context of its send (ADR 0081)
+  - kind: data
+    from: rubato-server
+    to: rubato-companion
+    carries: PlanStatus of each session the paired user launched, for its MCP answers (ADR 0071); FleetResult to a lead's request (ADR 0072)
+  - kind: data
+    from: rubato-server
+    to: rubato-companion
+    carries: behind the context graph flag, a graph source's snapshot, fetched by the companion over the server URL with its pairing token, for a tenant its owner is a member of (ADR 0086, ADR 0087)
+  - kind: control
+    from: rubato-server
+    to: rubato-companion
+    carries: 'behind the context graph flag, GraphSources: each source''s head, content hash and counts, after Welcome and on change (ADR 0086)'
+  - kind: control
+    from: rubato-server
+    to: rubato-companion
+    carries: LaunchCommand, for the paired user only; a lead, or a worker its lead asked for, behind the orchestrator flag (ADR 0072)
+  - kind: control
+    from: rubato-server
+    to: rubato-companion
+    carries: Welcome with limits, server capabilities and the last sequence seen; acks
+  - kind: control
+    from: rubato-server
+    to: rubato-companion
+    carries: 'SessionMessage for a session the paired user launched: chat, plan_approved, room_turn; a lead''s chat to a worker it launched, and fleet notices to a lead (ADR 0072)'
+- id: server-github
+  from: rubato-server
+  to: github
+  carries: OAuth login, REST (issues, comments, PRs, checks, contents, a repository tarball), Projects v2 GraphQL later
+  owner: rubato-server
+  guard: one GitHubApi trait with recorded-response tests; rubato.github.rate_limit.remaining alert; GitHubWebhooksSilent alert
+  description: The server reads what GitHub already knows about an issue and, as a GitHub App, proposes map changes as pull requests.
+  flows:
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: 'open issues, issue state, Decision: comments, pull requests, check runs, plan files and the map from branches'
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: who a login is (user id and login); as the App, its installations; per attached installation, the repositories it covers (ADR 0087)
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: 'a pull request''s detail when someone opens it: body, reviews, check runs, changed files, mergeable; the person''s permission and allowed merge methods'
+  - kind: control
     from: rubato-server
     to: github
-    carries: OAuth login, REST (issues, comments, PRs, checks, contents, a repository tarball), Projects v2 GraphQL later
-    owner: rubato-server
-    guard: one GitHubApi trait with recorded-response tests; rubato.github.rate_limit.remaining alert; GitHubWebhooksSilent alert
-    description: "The server reads what GitHub already knows about an issue and, as a GitHub App, proposes map changes as pull requests."
-    flows:
-      - { kind: data, from: github, to: rubato-server, carries: "open issues, issue state, Decision: comments, pull requests, check runs, plan files and the map from branches" }
-      - { kind: data, from: github, to: rubato-server, carries: "who a login is (user id and login); as the App, its installations; per attached installation, the repositories it covers (ADR 0087)" }
-      - { kind: data, from: github, to: rubato-server, carries: "a pull request's detail when someone opens it: body, reviews, check runs, changed files, mergeable; the person's permission and allowed merge methods" }
-      - { kind: control, from: rubato-server, to: github, carries: "OAuth login redirect; a branch, a commit and a pull request for a map draft; as the person, an Approved: comment (until the cutover), one link comment per approved plan commit as its approver, and a pull request merge at the head they saw" }
-      - { kind: data, from: github, to: rubato-server, carries: "the last commit to a plan file, for Import" }
-      - { kind: data, from: github, to: rubato-server, carries: "App webhook deliveries, signed with X-Hub-Signature-256, of an attached installation (ADR 0087): installation and repository changes; which issue, pull request, check or branch changed" }
-      - { kind: data, from: github, to: rubato-server, carries: "behind the context graph flag, the default-branch head and a tarball at that head, of each repository the maps name (ADR 0084)" }
-      - { kind: data, from: github, to: rubato-server, carries: "a pull request's workflow runs at its head, and the jobs and steps of its unfinished and failed runs, when someone looks (ADR 0091)" }
-
-  - id: companion-tmux-ide
-    from: rubato-companion
-    to: tmux-ide
-    retired: "0070"
-    carries: nothing; retired by ADR 0070
-    owner: rubato-companion
-    guard: "the companion's Gherkin suite runs with no tmux-ide installed; rubato.launches by outcome on the Launches by outcome panel"
-    description: "Retired by ADR 0070: the companion makes worktrees with git and sessions with tmux itself, and takes state from hooks only. Kept so merged plans that name it still check (plan 147 Q1); a follow-up retires the id."
-
-  - id: companion-claude-code
+    carries: 'OAuth login redirect; a branch, a commit and a pull request for a map draft; as the person, an Approved: comment (until the cutover), one link comment per approved plan commit as its approver, and a pull request merge at the head they saw'
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: the last commit to a plan file, for Import
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: 'App webhook deliveries, signed with X-Hub-Signature-256, of an attached installation (ADR 0087): installation and repository changes; which issue, pull request, check or branch changed'
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: behind the context graph flag, the default-branch head and a tarball at that head, of each repository the maps name (ADR 0084)
+  - kind: data
+    from: github
+    to: rubato-server
+    carries: a pull request's workflow runs at its head, and the jobs and steps of its unfinished and failed runs, when someone looks (ADR 0091)
+- id: companion-tmux-ide
+  from: rubato-companion
+  to: tmux-ide
+  carries: nothing; retired by ADR 0070
+  owner: rubato-companion
+  guard: the companion's Gherkin suite runs with no tmux-ide installed; rubato.launches by outcome on the Launches by outcome panel
+  description: 'Retired by ADR 0070: the companion makes worktrees with git and sessions with tmux itself, and takes state from hooks only. Kept so merged plans that name it still check (plan 147 Q1); a follow-up retires the id.'
+  retired: '0070'
+- id: companion-claude-code
+  from: rubato-companion
+  to: claude-code
+  carries: hook stdin JSON (async hooks); launch flags (--mcp-config, --allowedTools, --session-id, --settings, --permission-mode); OTel env (OTEL_RESOURCE_ATTRIBUTES); typed input through the session's tmux pane; headless forked turns
+  owner: rubato-companion
+  guard: Gherkin replays recorded hook payloads per event name; fixtures refreshed on Claude Code upgrade
+  description: The companion starts Claude Code with a session id, hooks and telemetry attributes, and hears every hook the session fires. It types its own user's messages into that session when it waits for input, and runs read-only forked turns for a plan's room.
+  flows:
+  - kind: control
     from: rubato-companion
     to: claude-code
-    carries: hook stdin JSON (async hooks); launch flags (--mcp-config, --allowedTools, --session-id, --settings, --permission-mode); OTel env (OTEL_RESOURCE_ATTRIBUTES); typed input through the session's tmux pane; headless forked turns
-    owner: rubato-companion
-    guard: Gherkin replays recorded hook payloads per event name; fixtures refreshed on Claude Code upgrade
-    description: "The companion starts Claude Code with a session id, hooks and telemetry attributes, and hears every hook the session fires. It types its own user's messages into that session when it waits for input, and runs read-only forked turns for a plan's room."
-    flows:
-      - { kind: control, from: rubato-companion, to: claude-code, carries: "launch: --mcp-config and --allowedTools for its own MCP server (ADR 0071), --session-id, --settings with hooks, --permission-mode, OTEL_RESOURCE_ATTRIBUTES, the prompt; a typed prompt through the session's tmux pane; a headless forked turn in plan mode" }
-      - { kind: data, from: claude-code, to: rubato-companion, carries: "hook payloads on stdin (session start, tool use, stop, notification), with the prompt and the last reply joined by prompt_id; the transcript with usage; a fork's stream-json result" }
-
-  - id: companion-mcp
+    carries: 'launch: --mcp-config and --allowedTools for its own MCP server (ADR 0071), --session-id, --settings with hooks, --permission-mode, OTEL_RESOURCE_ATTRIBUTES, the prompt; a typed prompt through the session''s tmux pane; a headless forked turn in plan mode'
+  - kind: data
+    from: claude-code
+    to: rubato-companion
+    carries: hook payloads on stdin (session start, tool use, stop, notification), with the prompt and the last reply joined by prompt_id; the transcript with usage; a fork's stream-json result
+- id: companion-mcp
+  from: rubato-companion
+  to: claude-code
+  carries: 'MCP over loopback HTTP (POST /mcp on the hook receiver, the hook token from a 0600 mcp.json, X-Rubato-Launch): get_assignment, report_status, plan_status; for a person''s lead launch behind the orchestrator flag, fleet_list, fleet_launch, fleet_message, fleet_stop with its X-Rubato-Lead secret (ADR 0072); behind the context graph flag, the read-only graph_status, graph_search, graph_node, graph_related and graph_context, also on POST /mcp/read with no launch id for a session started by hand, through rubato-companion mcp over stdio (ADR 0086)'
+  owner: rubato-companion
+  guard: 'agent_mcp tests: identity from the launch id only, a call naming another issue refused and counted, no tool name or description that writes an approval; Gherkin calls each tool against a launched session; every graph tool called with the outbox and the copy unchanged, and /mcp/read lists read-only tools only'
+  description: A session Rubato launched asks its own companion what it is assigned to and where its plan stands, and says what it is doing. What it says is a signal with a last-seen time, never a progress state; hooks stay the evidence (ADR 0071).
+  flows:
+  - kind: control
+    from: claude-code
+    to: rubato-companion
+    carries: get_assignment and plan_status calls, with the launch id the companion wrote into mcp.json; a lead's fleet calls with its secret (ADR 0072)
+  - kind: data
+    from: claude-code
+    to: rubato-companion
+    carries: 'report_status: one line of what the agent is doing and the map parts it is on'
+  - kind: data
     from: rubato-companion
     to: claude-code
-    carries: "MCP over loopback HTTP (POST /mcp on the hook receiver, the hook token from a 0600 mcp.json, X-Rubato-Launch): get_assignment, report_status, plan_status; for a person's lead launch behind the orchestrator flag, fleet_list, fleet_launch, fleet_message, fleet_stop with its X-Rubato-Lead secret (ADR 0072); behind the context graph flag, the read-only graph_status, graph_search, graph_node, graph_related and graph_context, also on POST /mcp/read with no launch id for a session started by hand, through rubato-companion mcp over stdio (ADR 0086)"
-    owner: rubato-companion
-    guard: "agent_mcp tests: identity from the launch id only, a call naming another issue refused and counted, no tool name or description that writes an approval; Gherkin calls each tool against a launched session; every graph tool called with the outbox and the copy unchanged, and /mcp/read lists read-only tools only"
-    description: "A session Rubato launched asks its own companion what it is assigned to and where its plan stands, and says what it is doing. What it says is a signal with a last-seen time, never a progress state; hooks stay the evidence (ADR 0071)."
-    flows:
-      - { kind: control, from: claude-code, to: rubato-companion, carries: "get_assignment and plan_status calls, with the launch id the companion wrote into mcp.json; a lead's fleet calls with its secret (ADR 0072)" }
-      - { kind: data, from: claude-code, to: rubato-companion, carries: "report_status: one line of what the agent is doing and the map parts it is on" }
-      - { kind: data, from: rubato-companion, to: claude-code, carries: "the assignment (repo, issue, branch, map parts, plan path, caps) and the plan status Rubato last sent, with its age; refusals with a reason; to a lead, its fleet and the server's answers, or pending (ADR 0072)" }
-      - { kind: control, from: claude-code, to: rubato-companion, carries: "behind the context graph flag, graph_status, graph_search, graph_node, graph_related and graph_context calls; from a session started by hand, through rubato-companion mcp with no launch id (ADR 0086)" }
-      - { kind: data, from: rubato-companion, to: claude-code, carries: "behind the context graph flag, answers from the companion's copy of the context graph, each with its source's head and age (ADR 0086)" }
-
-  - id: skill-plan-file
+    carries: the assignment (repo, issue, branch, map parts, plan path, caps) and the plan status Rubato last sent, with its age; refusals with a reason; to a lead, its fleet and the server's answers, or pending (ADR 0072)
+  - kind: control
+    from: claude-code
+    to: rubato-companion
+    carries: behind the context graph flag, graph_status, graph_search, graph_node, graph_related and graph_context calls; from a session started by hand, through rubato-companion mcp with no launch id (ADR 0086)
+  - kind: data
+    from: rubato-companion
+    to: claude-code
+    carries: behind the context graph flag, answers from the companion's copy of the context graph, each with its source's head and age (ADR 0086)
+- id: skill-plan-file
+  from: skill-rubato
+  to: plan-file
+  carries: plan Markdown at the agreed path with the agreed sections
+  owner: plan-file
+  guard: skill Vitest writes a plan and runs the plan check on it
+  description: The skill writes the plan in the agreed form at the agreed path, so the team and the plan check can read it.
+  flows:
+  - kind: data
     from: skill-rubato
     to: plan-file
-    carries: plan Markdown at the agreed path with the agreed sections
-    owner: plan-file
-    guard: skill Vitest writes a plan and runs the plan check on it
-    description: "The skill writes the plan in the agreed form at the agreed path, so the team and the plan check can read it."
-    flows:
-      - { kind: data, from: skill-rubato, to: plan-file, carries: "plan Markdown: frontmatter, Affected parts, Flows, O-rows, Assumed, Decisions, Tasks; at handoff, the approval record and the accepted ADRs in one commit" }
-
-  - id: skill-github
+    carries: 'plan Markdown: frontmatter, Affected parts, Flows, O-rows, Assumed, Decisions, Tasks; at handoff, the approval record and the accepted ADRs in one commit'
+- id: skill-github
+  from: skill-rubato
+  to: github
+  carries: 'gh in the developer''s session: the issue read; until the cutover, Review: and Decision: comments posted and issue comments read for an approval'
+  owner: skill-rubato
+  guard: skill Vitest against a stub gh on PATH; the comment fixtures shared with rubato-protocol
+  description: The planning session reads its issue with the developer's own gh. Until the cutover it also posts its review and decisions there and waits for a person's approval; after it, both happen in Rubato.
+  flows:
+  - kind: control
     from: skill-rubato
     to: github
-    carries: "gh in the developer's session: the issue read; until the cutover, Review: and Decision: comments posted and issue comments read for an approval"
-    owner: skill-rubato
-    guard: skill Vitest against a stub gh on PATH; the comment fixtures shared with rubato-protocol
-    description: "The planning session reads its issue with the developer's own gh. Until the cutover it also posts its review and decisions there and waits for a person's approval; after it, both happen in Rubato."
-    flows:
-      - { kind: control, from: skill-rubato, to: github, carries: "Review: and Decision: comments, as the developer, until the cutover" }
-      - { kind: data, from: github, to: skill-rubato, carries: "the issue; until the cutover, issue comments: Approved:, Review:, Decision:, with author, association and edit time" }
-
-  - id: server-plan-file
-    from: rubato-server
-    to: plan-file
-    carries: plan parsed from the branch
-    owner: plan-file
-    guard: schema/fixtures/plans/ parsed identically by Rust and TypeScript
-    description: "The server reads each issue branch's plan and paints the map with it."
-    flows:
-      - { kind: data, from: plan-file, to: rubato-server, carries: "Plan at the branch head's sha: affected parts, flows, O-rows, assumptions, caps, decisions, the approval record" }
-
-  - id: plan-check-plan-file
+    carries: 'Review: and Decision: comments, as the developer, until the cutover'
+  - kind: data
+    from: github
+    to: skill-rubato
+    carries: 'the issue; until the cutover, issue comments: Approved:, Review:, Decision:, with author, association and edit time'
+- id: server-plan-file
+  from: rubato-server
+  to: plan-file
+  carries: plan parsed from the branch
+  owner: plan-file
+  guard: schema/fixtures/plans/ parsed identically by Rust and TypeScript
+  description: The server reads each issue branch's plan and paints the map with it.
+  flows:
+  - kind: data
+    from: plan-file
+    to: rubato-server
+    carries: 'Plan at the branch head''s sha: affected parts, flows, O-rows, assumptions, caps, decisions, the approval record'
+- id: plan-check-plan-file
+  from: plan-check
+  to: plan-file
+  carries: plan parsed in the Action
+  owner: plan-check
+  guard: same fixtures; a fixture that must fail, asserted in CI
+  description: The Action reads the same plan and fails the pull request when it names an unknown id or misses an O-row.
+  flows:
+  - kind: data
+    from: plan-file
+    to: plan-check
+    carries: Plan parsed with the same rules as the server
+  - kind: control
     from: plan-check
     to: plan-file
-    carries: plan parsed in the Action
-    owner: plan-check
-    guard: same fixtures; a fixture that must fail, asserted in CI
-    description: The Action reads the same plan and fails the pull request when it names an unknown id or misses an O-row.
-    flows:
-      - { kind: data, from: plan-file, to: plan-check, carries: Plan parsed with the same rules as the server }
-      - { kind: control, from: plan-check, to: plan-file, carries: "pass or fail on the pull request, with the rubato.plan.check line; a plan changed after its approval fails" }
-
-  - id: skill-system-map
-    from: skill-rubato
-    to: system-map
-    carries: node and seam ids offered to the session
-    owner: system-map
-    guard: schema validation before use; rubato.map.version on every launch
-    description: "The skill offers a session only the ids the map has, with the flows that already cross each seam."
-    flows:
-      - { kind: data, from: system-map, to: skill-rubato, carries: "node and seam ids, descriptions, flows, the plan path template, the map version; of every local map that names the session repo" }
-
-  - id: server-system-map
+    carries: pass or fail on the pull request, with the rubato.plan.check line; a plan changed after its approval fails
+- id: skill-system-map
+  from: skill-rubato
+  to: system-map
+  carries: node and seam ids offered to the session
+  owner: system-map
+  guard: schema validation before use; rubato.map.version on every launch
+  description: The skill offers a session only the ids the map has, with the flows that already cross each seam.
+  flows:
+  - kind: data
+    from: system-map
+    to: skill-rubato
+    carries: node and seam ids, descriptions, flows, the plan path template, the map version; of every local map that names the session repo
+- id: server-system-map
+  from: rubato-server
+  to: system-map
+  carries: map loaded; pins and plans resolved against it
+  owner: system-map
+  guard: schema validation on load; rubato.map.load_failures counter
+  description: The server loads the map, refuses an invalid one and keeps the previous, and resolves pins and plans against it.
+  flows:
+  - kind: data
+    from: system-map
+    to: rubato-server
+    carries: 'SystemMap per workspace: parts, seams, flows, repos'
+  - kind: control
     from: rubato-server
     to: system-map
-    carries: map loaded; pins and plans resolved against it
-    owner: system-map
-    guard: schema validation on load; rubato.map.load_failures counter
-    description: "The server loads the map, refuses an invalid one and keeps the previous, and resolves pins and plans against it."
-    flows:
-      - { kind: data, from: system-map, to: rubato-server, carries: "SystemMap per workspace: parts, seams, flows, repos" }
-      - { kind: control, from: rubato-server, to: system-map, carries: a map draft proposed as a pull request on the map repository }
-
-  - id: web-server
+    carries: a map draft proposed as a pull request on the map repository
+- id: web-server
+  from: web
+  to: rubato-server
+  carries: REST and websocket; TS types generated from the protocol schema
+  owner: rubato-server
+  guard: generated web/src/protocol.ts diffed in CI
+  description: The browser reads the whole picture in one payload, is told when it changed, and writes what a person does on the map.
+  flows:
+  - kind: data
+    from: rubato-server
+    to: web
+    carries: 'Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; a pull request''s detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan''s room; behind the voice flag, a LiveKit token and an agent reply''s speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion''s Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)'
+  - kind: control
+    from: rubato-server
+    to: web
+    carries: 'WebEvent over /ws/web?t={tenant}, only the tenant''s (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room'
+  - kind: data
     from: web
     to: rubato-server
-    carries: REST and websocket; TS types generated from the protocol schema
-    owner: rubato-server
-    guard: generated web/src/protocol.ts diffed in CI
-    description: "The browser reads the whole picture in one payload, is told when it changed, and writes what a person does on the map."
-    flows:
-      - { kind: data, from: rubato-server, to: web, carries: "Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; a pull request's detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)" }
-      - { kind: control, from: rubato-server, to: web, carries: "WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room" }
-      - { kind: data, from: web, to: rubato-server, carries: "PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073)" }
-      - { kind: control, from: web, to: rubato-server, carries: "LaunchRequest: start a session on your own companion, or your own lead agent behind the orchestrator flag (ADR 0072); propose or withdraw the map draft; map reload; login and logout; accept a plan or merge a pull request as yourself; approve a plan draft as yourself; call your agent into a room or ask its owner to; import a plan; as a tenant admin, invite a login, change a role, remove a member; as an operator, create a tenant, attach or detach an installation, name its first admin (ADR 0088)" }
-
-  - id: web-livekit
+    carries: PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073)
+  - kind: control
+    from: web
+    to: rubato-server
+    carries: 'LaunchRequest: start a session on your own companion, or your own lead agent behind the orchestrator flag (ADR 0072); propose or withdraw the map draft; map reload; login and logout; accept a plan or merge a pull request as yourself; approve a plan draft as yourself; call your agent into a room or ask its owner to; import a plan; as a tenant admin, invite a login, change a role, remove a member; as an operator, create a tenant, attach or detach an installation, name its first admin (ADR 0088)'
+- id: web-livekit
+  from: web
+  to: livekit
+  carries: WebRTC audio of a plan room's voice channel, joined with a LiveKit token Rubato minted (livekit-client)
+  owner: web
+  guard: voice token tests decode every claim with the secret, and a wrong secret fails; livekit-client mocked in Vitest; the server never connects to LiveKit
+  description: People in a plan's room hear each other through the team's own LiveKit. Rubato only mints the join token; the audio never passes through Rubato (ADR 0073).
+  flows:
+  - kind: control
     from: web
     to: livekit
-    carries: "WebRTC audio of a plan room's voice channel, joined with a LiveKit token Rubato minted (livekit-client)"
-    owner: web
-    guard: "voice token tests decode every claim with the secret, and a wrong secret fails; livekit-client mocked in Vitest; the server never connects to LiveKit"
-    description: "People in a plan's room hear each other through the team's own LiveKit. Rubato only mints the join token; the audio never passes through Rubato (ADR 0073)."
-    flows:
-      - { kind: control, from: web, to: livekit, carries: "join a plan room's voice channel with a ten-minute join token: microphone only, the login as name" }
-      - { kind: data, from: web, to: livekit, carries: "each person's microphone audio" }
-      - { kind: data, from: livekit, to: web, carries: "the other participants' audio and who is in the voice channel" }
-
-  - id: server-speech
+    carries: 'join a plan room''s voice channel with a ten-minute join token: microphone only, the login as name'
+  - kind: data
+    from: web
+    to: livekit
+    carries: each person's microphone audio
+  - kind: data
+    from: livekit
+    to: web
+    carries: the other participants' audio and who is in the voice channel
+- id: server-speech
+  from: rubato-server
+  to: speech-provider
+  carries: POST {base}/audio/transcriptions and {base}/audio/speech, behind the Speech port with a fake adapter for tests
+  owner: rubato-server
+  guard: Speech port tests against the fake adapter and a recorded OpenAI-compatible stub; SpeechProviderFailing alert
+  description: The server turns one push-to-talk utterance into room text and an agent's reply into a short spoken clip. No audio is stored (ADR 0073).
+  flows:
+  - kind: data
     from: rubato-server
     to: speech-provider
-    carries: "POST {base}/audio/transcriptions and {base}/audio/speech, behind the Speech port with a fake adapter for tests"
-    owner: rubato-server
-    guard: "Speech port tests against the fake adapter and a recorded OpenAI-compatible stub; SpeechProviderFailing alert"
-    description: "The server turns one push-to-talk utterance into room text and an agent's reply into a short spoken clip. No audio is stored (ADR 0073)."
-    flows:
-      - { kind: data, from: rubato-server, to: speech-provider, carries: "one utterance's audio to transcribe; the spoken cut of an agent's reply to synthesize" }
-      - { kind: data, from: speech-provider, to: rubato-server, carries: "the transcript; the synthesized clip" }
-
-  - id: server-service-graph
+    carries: one utterance's audio to transcribe; the spoken cut of an agent's reply to synthesize
+  - kind: data
+    from: speech-provider
+    to: rubato-server
+    carries: the transcript; the synthesized clip
+- id: server-service-graph
+  from: rubato-server
+  to: service-graph
+  carries: two PromQL instant queries (POST /api/v1/query) over traces_service_graph_request_total and …_request_failed_total, per workspace, behind the Source port
+  owner: rubato-server
+  guard: traffic/prometheus_tests.rs against a fake query API, with a must-fail matrix answer; rubato.traffic.fetches{outcome} and the TrafficReportStale alert
+  description: The server reads observed calls between services for each workspace with a traffic source, to draw the Traffic lens and find where the map and the territory disagree (ADRs 0040, 0059). A failing or stale source is unknown, never quiet.
+  flows:
+  - kind: control
     from: rubato-server
     to: service-graph
-    carries: "two PromQL instant queries (POST /api/v1/query) over traces_service_graph_request_total and …_request_failed_total, per workspace, behind the Source port"
-    owner: rubato-server
-    guard: "traffic/prometheus_tests.rs against a fake query API, with a must-fail matrix answer; rubato.traffic.fetches{outcome} and the TrafficReportStale alert"
-    description: "The server reads observed calls between services for each workspace with a traffic source, to draw the Traffic lens and find where the map and the territory disagree (ADRs 0040, 0059). A failing or stale source is unknown, never quiet."
-    flows:
-      - { kind: control, from: rubato-server, to: service-graph, carries: "the two instant queries over the window, with the workspace's configured headers" }
-      - { kind: data, from: service-graph, to: rubato-server, carries: "calls and failed calls per client and server service, with their namespaces" }
-
-# Journeys through the system, step by step over the flows above (ADR 0024). The map view plays
-# them. A step names `carries` only where its seam has two flows with the same kind and direction.
+    carries: the two instant queries over the window, with the workspace's configured headers
+  - kind: data
+    from: service-graph
+    to: rubato-server
+    carries: calls and failed calls per client and server service, with their namespaces
 scenarios:
-  - id: start-a-session
-    name: Start a session on an issue
-    description: "A person starts a Claude Code session on a pinned issue, on their own companion, and sees it working on the map."
-    steps:
-      - { seam: web-server, from: web, to: rubato-server, kind: control, says: "you press Start on a pinned issue" }
-      - { seam: companion-server, from: rubato-server, to: rubato-companion, kind: control, carries: "LaunchCommand, for the paired user only; a lead, or a worker its lead asked for, behind the orchestrator flag (ADR 0072)", says: "the server sends the launch to your own companion only" }
-      - { seam: companion-claude-code, from: rubato-companion, to: claude-code, kind: control, says: "Claude Code starts with hooks and telemetry attributes" }
-      - { seam: companion-server, from: rubato-companion, to: rubato-server, kind: data, says: "the launch result and the new session come back" }
-      - { seam: web-server, from: rubato-server, to: web, kind: control, says: "every browser is told something changed" }
-      - { seam: web-server, from: rubato-server, to: web, kind: data, says: "the issue shows Started" }
-      - { seam: companion-claude-code, from: claude-code, to: rubato-companion, kind: data, says: "the session fires hooks as it works" }
-      - { seam: companion-server, from: rubato-companion, to: rubato-server, kind: data, says: "hook events reach the server" }
-      - { seam: web-server, from: rubato-server, to: web, kind: control, says: "browsers are told again" }
-      - { seam: web-server, from: rubato-server, to: web, kind: data, says: "the issue shows Designing" }
-  - id: plan-comes-back
-    name: A plan comes back
-    description: "The agent plans from the map, the plan check reads it on the pull request, and the server paints the map with it."
-    steps:
-      - { seam: skill-system-map, from: system-map, to: skill-rubato, kind: data, says: "the skill offers the session the map's ids and flows" }
-      - { seam: skill-plan-file, from: skill-rubato, to: plan-file, kind: data, says: "the plan is written on the issue branch" }
-      - { seam: plan-check-plan-file, from: plan-file, to: plan-check, kind: data, says: "the Action reads the plan" }
-      - { seam: plan-check-plan-file, from: plan-check, to: plan-file, kind: control, says: "pass or fail on the pull request" }
-      - { seam: server-plan-file, from: plan-file, to: rubato-server, kind: data, says: "the server reads the plan from the branch" }
-      - { seam: web-server, from: rubato-server, to: web, kind: control, says: "browsers are told" }
-      - { seam: web-server, from: rubato-server, to: web, kind: data, says: "the affected parts light up; the issue shows Designed" }
-  - id: propose-a-map-change
-    name: Propose a map change
-    description: "The team edits the map as one shared draft, proposes it as a pull request, and the merged map comes back."
-    steps:
-      - { seam: web-server, from: web, to: rubato-server, kind: data, says: "a person adds a part or a seam to the draft" }
-      - { seam: web-server, from: web, to: rubato-server, kind: control, says: "someone proposes the draft" }
-      - { seam: server-system-map, from: rubato-server, to: system-map, kind: control, says: "the draft becomes a change to the map file" }
-      - { seam: server-github, from: rubato-server, to: github, kind: control, says: "a branch, a commit and a pull request, as the App" }
-      - { seam: server-github, from: github, to: rubato-server, kind: data, carries: "open issues, issue state, Decision: comments, pull requests, check runs, plan files and the map from branches", says: "the pull request merges and the server reads the new map" }
-      - { seam: server-system-map, from: system-map, to: rubato-server, kind: data, says: "the map is validated and loaded" }
-      - { seam: web-server, from: rubato-server, to: web, kind: control, says: "browsers are told" }
-      - { seam: web-server, from: rubato-server, to: web, kind: data, says: "everyone sees the new map" }
-  - id: plan-in-rubato
-    name: Plan in Rubato
-    description: "A person talks to their own planning agent from the plan, a teammate approves the settled draft, and the agent hands it off to Git in one commit that the issue links to."
-    steps:
-      - { seam: web-server, from: web, to: rubato-server, kind: data, says: "you ask your agent to change the plan" }
-      - { seam: companion-server, from: rubato-server, to: rubato-companion, kind: control, carries: "SessionMessage for a session the paired user launched: chat, plan_approved, room_turn; a lead's chat to a worker it launched, and fleet notices to a lead (ADR 0072)", says: "the message goes to your own companion, for your own session" }
-      - { seam: companion-claude-code, from: rubato-companion, to: claude-code, kind: control, says: "it is typed into the session when the session waits for input" }
-      - { seam: companion-claude-code, from: claude-code, to: rubato-companion, kind: data, says: "the reply comes back with the Stop hook" }
-      - { seam: companion-server, from: rubato-companion, to: rubato-server, kind: data, says: "the reply and the new draft revision reach the server" }
-      - { seam: web-server, from: rubato-server, to: web, kind: control, says: "the plan's viewers are told" }
-      - { seam: web-server, from: rubato-server, to: web, kind: data, says: "everyone sees the reply and what changed in the draft" }
-      - { seam: web-server, from: web, to: rubato-server, kind: control, says: "a teammate approves the settled draft" }
-      - { seam: companion-server, from: rubato-server, to: rubato-companion, kind: control, carries: "SessionMessage for a session the paired user launched: chat, plan_approved, room_turn; a lead's chat to a worker it launched, and fleet notices to a lead (ADR 0072)", says: "the approval goes to your session ahead of anything else" }
-      - { seam: companion-claude-code, from: rubato-companion, to: claude-code, kind: control, says: "the approval is typed into the session" }
-      - { seam: skill-plan-file, from: skill-rubato, to: plan-file, kind: data, says: "the agent commits the plan once, with the approval record" }
-      - { seam: server-plan-file, from: plan-file, to: rubato-server, kind: data, says: "the server reads the plan at the new head" }
-      - { seam: server-github, from: rubato-server, to: github, kind: control, says: "Rubato posts one link comment, as the approver" }
-      - { seam: plan-check-plan-file, from: plan-file, to: plan-check, kind: data, says: "the Action checks the approval on the pull request" }
+- id: start-a-session
+  name: Start a session on an issue
+  description: A person starts a Claude Code session on a pinned issue, on their own companion, and sees it working on the map.
+  steps:
+  - seam: web-server
+    from: web
+    to: rubato-server
+    kind: control
+    says: you press Start on a pinned issue
+  - seam: companion-server
+    from: rubato-server
+    to: rubato-companion
+    kind: control
+    carries: LaunchCommand, for the paired user only; a lead, or a worker its lead asked for, behind the orchestrator flag (ADR 0072)
+    says: the server sends the launch to your own companion only
+  - seam: companion-claude-code
+    from: rubato-companion
+    to: claude-code
+    kind: control
+    says: Claude Code starts with hooks and telemetry attributes
+  - seam: companion-server
+    from: rubato-companion
+    to: rubato-server
+    kind: data
+    says: the launch result and the new session come back
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: control
+    says: every browser is told something changed
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: data
+    says: the issue shows Started
+  - seam: companion-claude-code
+    from: claude-code
+    to: rubato-companion
+    kind: data
+    says: the session fires hooks as it works
+  - seam: companion-server
+    from: rubato-companion
+    to: rubato-server
+    kind: data
+    says: hook events reach the server
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: control
+    says: browsers are told again
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: data
+    says: the issue shows Designing
+- id: plan-comes-back
+  name: A plan comes back
+  description: The agent plans from the map, the plan check reads it on the pull request, and the server paints the map with it.
+  steps:
+  - seam: skill-system-map
+    from: system-map
+    to: skill-rubato
+    kind: data
+    says: the skill offers the session the map's ids and flows
+  - seam: skill-plan-file
+    from: skill-rubato
+    to: plan-file
+    kind: data
+    says: the plan is written on the issue branch
+  - seam: plan-check-plan-file
+    from: plan-file
+    to: plan-check
+    kind: data
+    says: the Action reads the plan
+  - seam: plan-check-plan-file
+    from: plan-check
+    to: plan-file
+    kind: control
+    says: pass or fail on the pull request
+  - seam: server-plan-file
+    from: plan-file
+    to: rubato-server
+    kind: data
+    says: the server reads the plan from the branch
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: control
+    says: browsers are told
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: data
+    says: the affected parts light up; the issue shows Designed
+- id: propose-a-map-change
+  name: Propose a map change
+  description: The team edits the map as one shared draft, proposes it as a pull request, and the merged map comes back.
+  steps:
+  - seam: web-server
+    from: web
+    to: rubato-server
+    kind: data
+    says: a person adds a part or a seam to the draft
+  - seam: web-server
+    from: web
+    to: rubato-server
+    kind: control
+    says: someone proposes the draft
+  - seam: server-system-map
+    from: rubato-server
+    to: system-map
+    kind: control
+    says: the draft becomes a change to the map file
+  - seam: server-github
+    from: rubato-server
+    to: github
+    kind: control
+    says: a branch, a commit and a pull request, as the App
+  - seam: server-github
+    from: github
+    to: rubato-server
+    kind: data
+    carries: 'open issues, issue state, Decision: comments, pull requests, check runs, plan files and the map from branches'
+    says: the pull request merges and the server reads the new map
+  - seam: server-system-map
+    from: system-map
+    to: rubato-server
+    kind: data
+    says: the map is validated and loaded
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: control
+    says: browsers are told
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: data
+    says: everyone sees the new map
+- id: plan-in-rubato
+  name: Plan in Rubato
+  description: A person talks to their own planning agent from the plan, a teammate approves the settled draft, and the agent hands it off to Git in one commit that the issue links to.
+  steps:
+  - seam: web-server
+    from: web
+    to: rubato-server
+    kind: data
+    says: you ask your agent to change the plan
+  - seam: companion-server
+    from: rubato-server
+    to: rubato-companion
+    kind: control
+    carries: 'SessionMessage for a session the paired user launched: chat, plan_approved, room_turn; a lead''s chat to a worker it launched, and fleet notices to a lead (ADR 0072)'
+    says: the message goes to your own companion, for your own session
+  - seam: companion-claude-code
+    from: rubato-companion
+    to: claude-code
+    kind: control
+    says: it is typed into the session when the session waits for input
+  - seam: companion-claude-code
+    from: claude-code
+    to: rubato-companion
+    kind: data
+    says: the reply comes back with the Stop hook
+  - seam: companion-server
+    from: rubato-companion
+    to: rubato-server
+    kind: data
+    says: the reply and the new draft revision reach the server
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: control
+    says: the plan's viewers are told
+  - seam: web-server
+    from: rubato-server
+    to: web
+    kind: data
+    says: everyone sees the reply and what changed in the draft
+  - seam: web-server
+    from: web
+    to: rubato-server
+    kind: control
+    says: a teammate approves the settled draft
+  - seam: companion-server
+    from: rubato-server
+    to: rubato-companion
+    kind: control
+    carries: 'SessionMessage for a session the paired user launched: chat, plan_approved, room_turn; a lead''s chat to a worker it launched, and fleet notices to a lead (ADR 0072)'
+    says: the approval goes to your session ahead of anything else
+  - seam: companion-claude-code
+    from: rubato-companion
+    to: claude-code
+    kind: control
+    says: the approval is typed into the session
+  - seam: skill-plan-file
+    from: skill-rubato
+    to: plan-file
+    kind: data
+    says: the agent commits the plan once, with the approval record
+  - seam: server-plan-file
+    from: plan-file
+    to: rubato-server
+    kind: data
+    says: the server reads the plan at the new head
+  - seam: server-github
+    from: rubato-server
+    to: github
+    kind: control
+    says: Rubato posts one link comment, as the approver
+  - seam: plan-check-plan-file
+    from: plan-file
+    to: plan-check
+    kind: data
+    says: the Action checks the approval on the pull request
