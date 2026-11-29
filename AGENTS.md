@@ -163,7 +163,7 @@ graph          this machine's copy of the context graph: fetch, check, apply; th
 `shared/` (`api.ts` request, `ApiError` and needs-login; `workspace.ts` the page's tenant and workspace,
 `inTenant()` for tenant paths and `scoped()` for map-scoped ones, ADR 0089; `format.ts`; `dnd.ts` the dragged issue;
 `motion.ts` the one motion switch, `data-motion` on `<html>`; `map.ts` `liveMap`, the map without
-its retired parts, for every reader that draws or offers ids, ADR 0077; `traffic.ts` `nothingObserved`, a fresh report with nothing in it; `trace.ts` the web's own client spans and their post to the relay, ADR 0082; `Menu.tsx` the one button-with-a-menu and `Confirm.tsx` the one inline ask-before-doing, issue #357; `route.ts` the view the URL's fragment names and the map selection beside it, `navigate()`, the way up from a view (an issue or a pull request opened from Status goes back there, issue #373), issue #357; `finished.ts` the issues the
+its retired parts, for every reader that draws or offers ids, ADR 0077; `traffic.ts` `nothingObserved`, a fresh report with nothing in it; `trace.ts` the web's own client spans and their post to the relay, ADR 0082; `Menu.tsx` the one button-with-a-menu and `Confirm.tsx` the one inline ask-before-doing, issue #357; `Markdown.tsx` untrusted text as a document, for plan text and a pull request's description (ADR 0079, issue #382); `route.ts` the view the URL's fragment names and the map selection beside it, `navigate()`, the way up from a view (an issue or a pull request opened from Status goes back there, issue #373), issue #357; `finished.ts` the issues the
 default views show and the Done views show, read from the server's `finished`; `panel.ts` the
 panel's three sizes, remembered per browser; `uuid.ts` a v4 id also over plain http, where
 browsers have no `crypto.randomUUID`, issue #304);
@@ -175,7 +175,7 @@ live        the overview and every event, over /ws/web?t=<tenant>  GET /api/over
 auth        who is logged in, the login page, the account menu, log out   GET /api/me, /auth/github/login, POST /auth/logout
 chat        talk to your own session, message states, the log, stop  GET, POST /api/launches/:id/messages, GET /api/launches/:id/log, POST /api/launches/:id/stop
 map         the system map: graph, shared layout over ELK, By repo grouping, MapView with its one-row band (lenses, View menu, Edit map, the key), scenario player, ghosts, the traffic line and the map-versus-territory view  PUT, DELETE /api/layout, DELETE /api/layout/grouped; POST, DELETE /api/traffic/dismissals
-issues      the issue list as three lists (Open by default, Not pinned, Done on request); an issue: its header with the one next step, and its parts one at a time (overview, plan, room, sessions, pull request)   (none)
+issues      the issue list as three lists (Open by default, Not pinned, Done on request); an issue: its header with the one next step, and its parts one at a time (overview, plan, room, sessions); its pull request leads to the pull request's page (issue #382)   (none)
 companions  lanes (sessions, agent line, queue, headless badge), revoke after asking; pairing with a code, a view of its own  POST /api/pair/approve, DELETE /api/pairings/:id
 pins        the "Pin to…" menu, pin to a node or seam, unpin     POST, DELETE /api/pins
 queue       the "Queue on…" menu, queue on your own companion    POST, PUT, DELETE /api/queue
@@ -185,7 +185,7 @@ findings    what the map and the plans disagree about, in a view of its own  (no
 new_issue   "New issue here…": the form, pinned where begun      POST /api/issues
 plans       the plans board: proposed and open, Done on request, a row opens the plan in its issue; there: fit, Accept plan, drafts, plan text as Markdown (ADR 0079)    POST /api/plans/approve, GET /api/drafts/:id, GET /api/drafts/:id/revisions/:rev
 repos       connected repos and how fresh each context graph source is, loose sessions; one repo: what it provides, its open pull requests and issues  (none)
-pulls       a repo's pull requests, a pull request's view as a page of its own, merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
+pulls       a repo's pull requests, a pull request's view as a page of its own, also from its issue, its description as Markdown (issue #382), merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
 status      every open issue with its pull requests and the workflow step each is on, failed first; a page of its own beside the map, a table across the window (ADR 0091, issue #378)  (none; asks pulls for the runs)
 room        a plan's room: messages, notices, agents called in; its voice channel behind the voice flag  GET /api/room, POST /api/room/messages, POST, DELETE /api/room/agents, POST /api/room/requests/:id, POST /api/room/voice/token, utterance, join-failed, GET /api/room/voice/speech/:id
 workspaces  which application the map shows: the workspace menu, with the map's commit  (none; map calls go under /api/t/{tenant}/w/{ws})

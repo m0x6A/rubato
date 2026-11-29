@@ -17,7 +17,7 @@ const detail = (extra: Partial<PullDetail> = {}, merge: Partial<PullDetail["merg
   number: 5,
   title: "Pulls in Rubato",
   author: "ann",
-  body: "<b>not markup</b>\nsecond line",
+  body: "## What changed\n\n- one\n- two\n\n<b>not markup</b>\nsecond line",
   state: "open",
   draft: false,
   branch: "issue/82-x",
@@ -98,7 +98,7 @@ describe("MergeButton (ADR 0033)", () => {
 });
 
 describe("PullView (design 82 §5)", () => {
-  it("shows body as text, checks, team reviews, the outside count and the files", async () => {
+  it("shows the description as Markdown with its HTML as text, checks, team reviews, the outside count and the files", async () => {
     const urls: string[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       urls.push(String(input));
@@ -107,7 +107,11 @@ describe("PullView (design 82 §5)", () => {
     const opened: number[] = [];
     render(<PullView repo="m0x6A/rubato" number={5} onOpenIssue={(i) => opened.push(i.number)} />);
     const view = await screen.findByTestId("pull-body");
-    expect(view.textContent).toBe("<b>not markup</b>\nsecond line");
+    // Rendered (issue #382): a heading and a list are elements; raw HTML stays text (ADR 0079).
+    expect(await within(view).findByRole("heading", { name: "What changed" })).toBeInTheDocument();
+    expect(within(view).getAllByRole("listitem")).toHaveLength(2);
+    expect(view.querySelector("b")).toBeNull();
+    expect(view.textContent).toContain("<b>not markup</b>");
     expect(screen.getByText("ci")).toHaveAttribute("href", "https://ci/1");
     expect(screen.getByText("2 reviews from outside the team, not shown.")).toBeInTheDocument();
     expect(screen.getByTestId("pull-files")).toHaveTextContent("3 files · +10 −4");

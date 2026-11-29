@@ -4,7 +4,6 @@ import { SessionChat } from "../chat/index.ts";
 import { AgentLineView, agentLineFor } from "../companions/index.ts";
 import { PinMenu } from "../pins/index.ts";
 import { DraftSection, PlanFileNote, WhereItFits } from "../plans/index.ts";
-import { PullView } from "../pulls/index.ts";
 import { RoomSection, type VoiceHeld, roomFor, roomLimit } from "../room/index.ts";
 import type { IssueRef, IssueSummary, MapRef, Me, Overview, PinRequest } from "../../protocol.ts";
 import { isFinished } from "../../shared/finished.ts";
@@ -55,10 +54,10 @@ const SECTIONS: { id: IssueSection; label: string }[] = [
 
 /**
  * One issue (issue #357): a header that says where it stands and offers the one next step, then
- * its parts, one at a time: Overview, Plan, Room, Sessions, Pull request. The parts not showing
- * stay mounted, so what a person typed in the room or to a session is there when they come back,
- * and a voice channel they joined stays joined until the issue closes. Only the pull request is
- * read when its section is first opened (ADR 0034).
+ * its parts, one at a time: Overview, Plan, Room, Sessions. The parts not showing stay mounted, so
+ * what a person typed in the room or to a session is there when they come back, and a voice
+ * channel they joined stays joined until the issue closes. Pull request leads to the pull
+ * request's page (issue #382), where it is read from GitHub (ADR 0034).
  */
 export function IssuePanel({ overview, me, selected, section, onSection, onClose, backLabel = "← all issues", onOpenIssue, onLaunch, onPin, onUnpin, onNotice, onShowSeam, onLaunchLead, onPairCompanion, planOnMap }: Props) {
   const own = ownConnectedCompanions(overview, me);
@@ -71,14 +70,6 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
   useEffect(() => {
     heading.current?.focus();
   }, [key]);
-  // The pull request is read from GitHub once its section has been opened, and then kept.
-  const [pullSeen, setPullSeen] = useState(false);
-  useEffect(() => setPullSeen(false), [key]);
-  useEffect(() => {
-    if (section === "pr") {
-      setPullSeen(true);
-    }
-  }, [section]);
   // The room's voice channel, when this person is in it: said in the header on every section.
   const [voice, setVoice] = useState<VoiceHeld | null>(null);
 
@@ -342,20 +333,6 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
         )}
       </div>
 
-      {pr && (
-        <div className="issue-section" data-section="pr" hidden={at !== "pr"}>
-          <p>
-            PR{" "}
-            <a href={pr.url} target="_blank" rel="noreferrer">
-              #{pr.number}
-            </a>{" "}
-            <span className="muted">
-              {pr.merged_at ? "merged" : pr.open ? "open" : "closed"} · checks {pr.checks}
-            </span>
-          </p>
-          {pullSeen && <PullView repo={pr.repo} number={pr.number} refreshKey={overview.generated_at} />}
-        </div>
-      )}
     </section>
   );
 }

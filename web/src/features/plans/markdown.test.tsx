@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import ReactMarkdown from "react-markdown";
 import { describe, expect, it } from "vitest";
-import Markdown from "./Markdown.tsx";
+import Markdown from "../../shared/Markdown.tsx";
 import { PlanText } from "./PlanText.tsx";
 
 const PLAN = `# A plan
