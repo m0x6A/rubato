@@ -129,16 +129,17 @@ describe("StatusView", () => {
     const onOpenIssue = vi.fn();
     const onOpenPull = vi.fn();
     render(<StatusView overview={ov()} onOpenIssue={onOpenIssue} onOpenPull={onOpenPull} />);
-    const rows = within(screen.getByTestId("status-rows")).getAllByRole("listitem");
+    const rows = [...screen.getByTestId("status-rows").querySelectorAll("tbody")];
     expect(rows.map((r) => r.getAttribute("data-mark"))).toEqual(["failed", "running", "passed"]);
     const link = await screen.findByRole("link", { name: /e2e failed at playwright › Run tests/ });
     expect(link.getAttribute("href")).toBe("https://github.com/job/30");
     expect(link.getAttribute("rel")).toBe("noreferrer");
     const running = await screen.findByTestId("status-pull-3");
     expect(running.textContent).toContain("ci: test, step 4 of 9 cargo test");
-    expect(running.textContent).toMatch(/read \d+s ago/);
+    expect(running.querySelector(".status-read")?.textContent).toMatch(/^\d+s ago$/);
     // The green one says so and asked for nothing.
-    expect(screen.getByTestId("status-pull-1").textContent?.trim()).toBe("passed PR #1");
+    expect(screen.getByTestId("status-pull-1").querySelector(".status-run")?.textContent).toBe("");
+    expect(screen.getByTestId("status-pull-1").textContent).toContain("passed");
     expect(asked.sort()).toEqual([2, 3]);
     // No steps line: the runs were readable.
     expect(screen.queryByTestId("status-no-steps")).toBeNull();

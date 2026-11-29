@@ -43,9 +43,9 @@ export type View =
   | { view: "repos" }
   /** One repository the map names: `owner/name`. */
   | { view: "repo"; repo: string }
-  /** `from`: opened from the Status view, which is then its way up; else its repo is. */
+  /** A page of its own. `from`: opened from the Status page, which is then its way up; else its repo is. */
   | { view: "pull"; repo: string; number: number; from: "status" | null }
-  /** Every open issue with its pull requests and the workflow step each is on (issue #373). */
+  /** Every open issue with its pull requests and the workflow step each is on, a page of its own (issues #373, #378). */
   | { view: "status" }
   | { view: "findings" }
   | { view: "settings" }
@@ -259,9 +259,12 @@ export function formatRoute(route: Route): string {
   return `#${path}${query ? `?${query}` : ""}`;
 }
 
-/** The views that are a page of their own, with the map hidden: the settings, the people, the operator's. */
+/**
+ * The views that are a page of their own, with the map and the panel hidden: the settings, the
+ * people, the operator's, and Status with the pull request's view (issue #378).
+ */
 export function isPage(route: Route): boolean {
-  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator";
+  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "pull";
 }
 
 /**

@@ -89,14 +89,18 @@ async function pinFromTheMenu(target: RegExp) {
 }
 
 describe("the shell (issue #357)", () => {
-  it("the top bar holds the brand, the workspace menu, the live dot and the account menu, and nothing else", async () => {
+  it("the top bar holds the brand, the workspace menu, the two places, the live dot and the account menu, and nothing else", async () => {
     render(<App />);
     await screen.findByRole("button", { name: /^Workspace / });
     const bar = screen.getByRole("banner");
     // The words beside the dot belong to it; they show only when the signal has stopped.
     const items = [...bar.querySelectorAll(".brand > *, .status > *:not([data-testid=\"live-words\"])")];
     console.log(`checked ${items.length} items in the top bar`);
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
+    // The two places (issue #378): the map with its panel, and Status.
+    const places = within(bar).getByRole("navigation", { name: "Places" });
+    expect(within(places).getAllByRole("button").map((b) => b.textContent)).toEqual(["Map", "Status"]);
+    expect(within(places).getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page");
     expect(within(bar).getByRole("link", { name: "Rubato" })).toHaveAttribute("href", "#/issues");
     expect(within(bar).getByTestId("live-dot")).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Account m0x6A" })).toBeInTheDocument();

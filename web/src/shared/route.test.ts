@@ -134,6 +134,10 @@ describe("the view in the URL fragment (issue #357)", () => {
     expect(parseRoute("#/settings/workspaces")).toEqual({ view: "workspaces", sel: null });
     expect(isPage({ view: "workspaces", sel: null })).toBe(true);
     expect(isPage({ view: "findings", sel: null })).toBe(false);
+    // Status and a pull request are pages of their own (issue #378); an issue opened from Status is not.
+    expect(isPage({ view: "status", sel: null })).toBe(true);
+    expect(isPage({ view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null })).toBe(true);
+    expect(isPage({ view: "issue", issue: ISSUE, section: "overview", from: "status", sel: null })).toBe(false);
   });
 
   it("a new view is a new history entry; another selection on the same view is not", () => {
