@@ -1,5 +1,115 @@
 {
   "m0x6A/rubato": [
-    { "number": 917, "branch": "issue/917-pull", "base": "e2e/pull-base", "title": "A change to merge from Rubato", "author": "m0x6A" }
+    {
+      "number": 917,
+      "branch": "issue/917-pull",
+      "base": "e2e/pull-base",
+      "title": "A change to merge from Rubato",
+      "author": "m0x6A"
+    },
+    {
+      "number": 931,
+      "branch": "e2e/status-red",
+      "base": "e2e/pull-base",
+      "title": "A change whose tests fail",
+      "author": "m0x6A",
+      "runs": [
+        {
+          "name": "lint",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "e2e",
+          "status": "completed",
+          "conclusion": "failure",
+          "jobs": [
+            {
+              "name": "build",
+              "status": "completed",
+              "conclusion": "success",
+              "steps": [
+                {
+                  "name": "Checkout",
+                  "status": "completed",
+                  "conclusion": "success"
+                },
+                {
+                  "name": "Build",
+                  "status": "completed",
+                  "conclusion": "success"
+                }
+              ]
+            },
+            {
+              "name": "playwright",
+              "status": "completed",
+              "conclusion": "failure",
+              "steps": [
+                {
+                  "name": "Checkout",
+                  "status": "completed",
+                  "conclusion": "success"
+                },
+                {
+                  "name": "Install browsers",
+                  "status": "completed",
+                  "conclusion": "success"
+                },
+                {
+                  "name": "Run tests",
+                  "status": "completed",
+                  "conclusion": "failure"
+                },
+                {
+                  "name": "Upload report",
+                  "status": "completed",
+                  "conclusion": "skipped"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 932,
+      "branch": "e2e/status-running",
+      "base": "e2e/pull-base",
+      "title": "A change still being checked",
+      "author": "m0x6A",
+      "runs": [
+        {
+          "name": "ci",
+          "status": "in_progress",
+          "jobs": [
+            {
+              "name": "test",
+              "status": "in_progress",
+              "steps": [
+                {
+                  "name": "Checkout",
+                  "status": "completed",
+                  "conclusion": "success"
+                },
+                {
+                  "name": "Set up Rust",
+                  "status": "completed",
+                  "conclusion": "success"
+                },
+                {
+                  "name": "cargo test",
+                  "status": "in_progress"
+                },
+                {
+                  "name": "Upload coverage",
+                  "status": "queued"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
   ]
 }

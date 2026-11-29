@@ -19,7 +19,7 @@ pub use coverage::check_coverage;
 pub use links::{LINK_LINE, LinkComment, link_approval};
 pub use poll::{
     BranchPrefs, CommentsRead, RepoView, Standing, has_open_pr, poll_comments, poll_pr,
-    poll_pr_of_gone_branch, read_meta, record_rate_limit,
+    poll_pr_of_gone_branch, rate_limit_low, read_meta, record_rate_limit,
 };
 pub use pulls::{PullsPass, list_repo_pulls, list_repo_pulls_in, repo_pulls};
 pub use store::{

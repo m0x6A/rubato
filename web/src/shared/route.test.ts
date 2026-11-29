@@ -31,7 +31,10 @@ const EVERY: Route[] = [
   { view: "pair", sel: null },
   { view: "repos", sel: PART },
   { view: "repo", repo: "m0x6A/rubato", sel: null },
-  { view: "pull", repo: "m0x6A/rubato", number: 917, sel: null },
+  { view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null },
+  { view: "pull", repo: "m0x6A/rubato", number: 917, from: "status", sel: null },
+  { view: "status", sel: null },
+  { view: "issue", issue: { repo: "m0x6A/rubato", number: 373 }, section: "pr", from: "status", sel: null },
   { view: "findings", sel: null },
   { view: "settings", sel: null },
   { view: "workspaces", sel: null },
@@ -40,7 +43,7 @@ const EVERY: Route[] = [
   { view: "not-found", fragment: "/nowhere", sel: null },
 ];
 
-const KINDS = ["map", "territory", "draft", "issues", "issue", "new-issue", "plans", "companions", "pair", "repos", "repo", "pull", "findings", "settings", "workspaces", "members", "operator", "not-found"];
+const KINDS = ["map", "territory", "draft", "issues", "issue", "new-issue", "plans", "companions", "pair", "repos", "repo", "pull", "status", "findings", "settings", "workspaces", "members", "operator", "not-found"];
 
 /** How many of the routes survive `format` then `parse`, and which kinds they cover. */
 function roundTrips(routes: Route[]): { ok: number; kinds: Set<string> } {
@@ -115,9 +118,17 @@ describe("the view in the URL fragment (issue #357)", () => {
     expect(parseRoute("#/companions/pair")).toEqual({ view: "pair", sel: null });
     expect(parentOf({ view: "pair", sel: null })).toEqual({ view: "companions", sel: null });
     // A pull request closes to its repo, which closes to the repos.
-    expect(parentOf({ view: "pull", repo: "m0x6A/rubato", number: 917, sel: null })).toEqual({ view: "repo", repo: "m0x6A/rubato", sel: null });
+    expect(parentOf({ view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null })).toEqual({ view: "repo", repo: "m0x6A/rubato", sel: null });
     expect(parentOf({ view: "repo", repo: "m0x6A/rubato", sel: PART })).toEqual({ view: "repos", sel: PART });
-    expect(formatRoute({ view: "pull", repo: "m0x6A/rubato", number: 917, sel: null })).toBe("#/pulls/m0x6A/rubato/917");
+    expect(formatRoute({ view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null })).toBe("#/pulls/m0x6A/rubato/917");
+    // Opened from Status (#373), an issue and a pull request close to Status.
+    expect(parseRoute("#/status")).toEqual({ view: "status", sel: null });
+    expect(parentOf({ view: "status", sel: null })).toBeNull();
+    expect(parentOf({ view: "issue", issue: ISSUE, section: "pr", from: "status", sel: null })).toEqual({ view: "status", sel: null });
+    expect(parentOf({ view: "pull", repo: "m0x6A/rubato", number: 917, from: "status", sel: PART })).toEqual({ view: "status", sel: PART });
+    expect(formatRoute({ view: "pull", repo: "m0x6A/rubato", number: 917, from: "status", sel: null })).toBe("#/pulls/m0x6A/rubato/917?from=status");
+    expect(parseRoute("#/pulls/m0x6A/rubato/917?from=plans").view).toBe("not-found");
+    expect(parseRoute("#/status/more").view).toBe("not-found");
     expect(parentOf({ view: "settings", sel: null })).toEqual(HOME);
     expect(parentOf({ view: "findings", sel: PART })).toEqual({ view: "issues", list: "open", sel: PART });
     expect(parseRoute("#/settings/workspaces")).toEqual({ view: "workspaces", sel: null });

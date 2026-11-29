@@ -92,6 +92,16 @@ pub struct FakeInner {
     pub files_changed: HashMap<(String, u64), Vec<ChangedFile>>,
     /// Check runs per sha. A sha with none has no runs.
     pub check_runs: HashMap<String, Vec<CheckRun>>,
+    /// Workflow runs per sha (ADR 0091). A sha with none has no runs.
+    pub workflow_runs: HashMap<String, Vec<super::RunInfo>>,
+    /// Jobs per run id.
+    pub run_jobs: HashMap<u64, Vec<super::JobInfo>>,
+    /// `workflow_runs` answers that the installation may not read Actions.
+    pub runs_not_permitted: bool,
+    /// `workflow_runs` fails with this text: a rate limit, an outage.
+    pub runs_error: Option<String>,
+    /// `workflow_runs` waits this long before answering.
+    pub runs_delay: Option<std::time::Duration>,
     /// What `repo_as` answers per (login, repo); without a row, push and every method.
     pub access: HashMap<(String, String), RepoAccess>,
     /// `repo_as` fails for these (login, repo): a repo the person cannot read (GitHub's 404).
@@ -344,6 +354,45 @@ impl GitHubApi for FakeGitHub {
         let mut g = self.inner.lock().unwrap();
         g.calls.push(("check_runs", format!("{repo} {sha}")));
         Ok(g.check_runs.get(sha).cloned().unwrap_or_default())
+    }
+
+    async fn workflow_runs(
+        &self,
+        repo: &str,
+        sha: &str,
+    ) -> std::result::Result<super::ActionsPage<super::RunInfo>, super::RunsError> {
+        let delay = {
+            let mut g = self.inner.lock().unwrap();
+            g.calls.push(("workflow_runs", format!("{repo} {sha}")));
+            g.runs_delay
+        };
+        if let Some(d) = delay {
+            tokio::time::sleep(d).await;
+        }
+        let g = self.inner.lock().unwrap();
+        if g.runs_not_permitted {
+            return Err(super::RunsError::NotPermitted);
+        }
+        if let Some(e) = &g.runs_error {
+            return Err(super::RunsError::Other(anyhow!("{e}")));
+        }
+        Ok(super::ActionsPage {
+            items: g.workflow_runs.get(sha).cloned().unwrap_or_default(),
+            full: false,
+        })
+    }
+
+    async fn run_jobs(
+        &self,
+        repo: &str,
+        run: u64,
+    ) -> std::result::Result<super::ActionsPage<super::JobInfo>, super::RunsError> {
+        let mut g = self.inner.lock().unwrap();
+        g.calls.push(("run_jobs", format!("{repo} {run}")));
+        Ok(super::ActionsPage {
+            items: g.run_jobs.get(&run).cloned().unwrap_or_default(),
+            full: false,
+        })
     }
 
     /// A token `tok-<login>` acts as `<login>`, as `comment_as` does.

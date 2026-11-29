@@ -2540,6 +2540,36 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 130,
+      "title": "Workflow run reads",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 203
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (rubato_outcome) (increase(rubato_pulls_runs_fetches_total[5m]))",
+          "legendFormat": "{{rubato_outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Reads of a pull request's workflow runs for the Status view (issue #373, ADR 0091), per 5 minutes by outcome. They happen only while someone has the view open, so no line at all is normal. cached: answered from memory. fetched: read from GitHub (calls actions_runs and actions_jobs on 'GitHub calls by endpoint'). fallback: GitHub said 'Resource not accessible by integration', so the App lacks Actions: read and the view shows check names with no steps; add the permission on the App and approve it for the installation. failed: GitHub refused, was rate limited, or gave no answer in 20 s; the log line 'pull runs failed' carries rubato.tenant, rubato.repo, rubato.pr and the error. throttled: the tenant spent its 30 calls a minute and got the last answer instead; steps are then up to a minute old. no_pull: a pull request not in the stored listing was asked for, which a listing cut at 100 can cause."
     }
   ]
 }

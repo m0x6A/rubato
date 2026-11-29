@@ -32,9 +32,11 @@ operator of the server (ADR 0087, ADR 0088; "Tenants and who gets in" below).
      `http://127.0.0.1:8080`). Callback URL: that URL plus `/auth/github/callback`.
    - Webhook: off. Rubato polls.
    - Repository permissions: *Contents: read and write*, *Pull requests: read and write*,
-     *Issues: read and write*, *Checks: read*, *Metadata: read*. Nothing else. Issues: write
-     is for "New issue here…" (ADR 0025); without it Rubato still runs and the form says why
-     it cannot create.
+     *Issues: read and write*, *Checks: read*, *Actions: read*, *Metadata: read*. Nothing else.
+     Issues: write is for "New issue here…" (ADR 0025); without it Rubato still runs and the
+     form says why it cannot create. Actions: read is for the Status view's workflow steps
+     (ADR 0091); without it the view shows each check's name and result, and says why there
+     are no steps.
    - An App registered before #71 has *Issues: read*. Change it to *read and write*; GitHub
      then asks the installation's owner to approve the new permission. Rubato reads the
      installation's permissions on every full poll pass (every five minutes), so no restart is

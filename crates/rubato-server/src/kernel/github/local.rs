@@ -27,6 +27,9 @@ pub struct LocalGit {
     /// Pull requests `create_pull` made so far: numbered from 1 on their own, so seeded ones
     /// (`RUBATO_DEV_PULLS`) do not shift the numbers a map proposal gets.
     created: std::sync::atomic::AtomicU64,
+    /// Seeded workflow runs with the (repo, branch) each belongs to; a run's id is its place
+    /// here, from 1.
+    runs: Vec<(String, String, DevRun)>,
 }
 
 /// One seeded pull request of `RUBATO_DEV_PULLS`: `{"owner/name": [{number, branch, base,
@@ -42,6 +45,40 @@ pub struct DevPull {
     pub author: String,
     #[serde(default)]
     pub draft: bool,
+    /// Workflow runs at the branch's head, whatever it is (issue #373): the stand-in's checks
+    /// are these runs folded.
+    #[serde(default)]
+    pub runs: Vec<DevRun>,
+}
+
+/// One seeded workflow run: `{name, status, conclusion, jobs: [{name, status, conclusion,
+/// steps: [{name, status, conclusion}]}]}`. Steps are numbered in order, from 1.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DevRun {
+    pub name: String,
+    pub status: String,
+    #[serde(default)]
+    pub conclusion: Option<String>,
+    #[serde(default)]
+    pub jobs: Vec<DevJob>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DevJob {
+    pub name: String,
+    pub status: String,
+    #[serde(default)]
+    pub conclusion: Option<String>,
+    #[serde(default)]
+    pub steps: Vec<DevStep>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DevStep {
+    pub name: String,
+    pub status: String,
+    #[serde(default)]
+    pub conclusion: Option<String>,
 }
 
 /// The label that makes an issue of `RUBATO_DEV_ISSUES` a closed one in the stand-in.
@@ -70,6 +107,7 @@ impl LocalGit {
             closed: Default::default(),
             pulls: Default::default(),
             created: Default::default(),
+            runs: Vec::new(),
         })
     }
 
@@ -98,7 +136,15 @@ impl LocalGit {
 
     /// Give the stand-in open pull requests between its branches (`RUBATO_DEV_PULLS`, issue #82).
     /// Their heads are read from git whenever they are listed or viewed.
-    pub fn with_pulls(self, seeds: HashMap<String, Vec<DevPull>>) -> Self {
+    pub fn with_pulls(mut self, seeds: HashMap<String, Vec<DevPull>>) -> Self {
+        for (repo, list) in &seeds {
+            for d in list {
+                for run in &d.runs {
+                    self.runs
+                        .push((repo.clone(), d.branch.clone(), run.clone()));
+                }
+            }
+        }
         {
             let mut pulls = self.pulls.lock().unwrap();
             for (repo, list) in seeds {
@@ -122,6 +168,25 @@ impl LocalGit {
             }
         }
         self
+    }
+
+    /// The seeded runs of the branches of `repo` whose head is `sha` now, with their ids.
+    async fn runs_at(&self, repo: &str, sha: &str) -> Vec<(u64, &DevRun)> {
+        let mut out = Vec::new();
+        for (i, (r, branch, run)) in self.runs.iter().enumerate() {
+            if r == repo
+                && self
+                    .branch_sha(repo, branch)
+                    .await
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    == Some(sha)
+            {
+                out.push((i as u64 + 1, run));
+            }
+        }
+        out
     }
 
     /// The pull request as stored, with its head read from git now.
@@ -461,8 +526,69 @@ impl GitHubApi for LocalGit {
             .cloned())
     }
 
-    async fn checks(&self, _repo: &str, _sha: &str) -> Result<ChecksStatus> {
-        Ok(ChecksStatus::None)
+    async fn checks(&self, repo: &str, sha: &str) -> Result<ChecksStatus> {
+        let runs = self.runs_at(repo, sha).await;
+        Ok(super::summarize_check_runs(runs.iter().map(|(_, r)| {
+            (r.status.as_str(), r.conclusion.as_deref())
+        })))
+    }
+
+    async fn workflow_runs(
+        &self,
+        repo: &str,
+        sha: &str,
+    ) -> std::result::Result<super::ActionsPage<super::RunInfo>, super::RunsError> {
+        let items = self
+            .runs_at(repo, sha)
+            .await
+            .into_iter()
+            .map(|(id, r)| super::RunInfo {
+                id,
+                name: r.name.clone(),
+                status: r.status.clone(),
+                conclusion: r.conclusion.clone(),
+                url: format!("local-git://{repo}/actions/runs/{id}"),
+                attempt: 1,
+            })
+            .collect();
+        Ok(super::ActionsPage { items, full: false })
+    }
+
+    async fn run_jobs(
+        &self,
+        repo: &str,
+        run: u64,
+    ) -> std::result::Result<super::ActionsPage<super::JobInfo>, super::RunsError> {
+        let found = (run as usize)
+            .checked_sub(1)
+            .and_then(|i| self.runs.get(i))
+            .filter(|(r, _, _)| r == repo);
+        let items = found
+            .map(|(_, _, r)| {
+                r.jobs
+                    .iter()
+                    .enumerate()
+                    .map(|(j, job)| super::JobInfo {
+                        name: job.name.clone(),
+                        status: job.status.clone(),
+                        conclusion: job.conclusion.clone(),
+                        url: format!("local-git://{repo}/actions/runs/{run}/job/{}", j + 1),
+                        steps: job
+                            .steps
+                            .iter()
+                            .enumerate()
+                            .map(|(n, s)| super::StepInfo {
+                                name: s.name.clone(),
+                                status: s.status.clone(),
+                                conclusion: s.conclusion.clone(),
+                                number: n as u32 + 1,
+                            })
+                            .collect(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(super::ActionsPage { items, full: false })
     }
 
     async fn rate_limit(&self) -> Result<(u64, u64)> {
@@ -732,6 +858,59 @@ mod tests {
         assert!(LocalGit::from_spec("").is_err());
     }
 
+    /// `runs` in `RUBATO_DEV_PULLS` (issue #373): the runs are at the branch's head, their
+    /// jobs and steps read back by run id, and the checks at that head are the runs folded.
+    #[tokio::test]
+    async fn seeded_runs_are_at_the_branch_head_and_fold_to_its_checks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("r");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", "base"]);
+        git(&repo, &["checkout", "-q", "-b", "issue/7-x"]);
+        std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", "work"]);
+        let seeds: HashMap<String, Vec<DevPull>> = serde_json::from_str(
+            r#"{"a/r": [{"number": 3, "branch": "issue/7-x", "title": "Work", "runs": [
+                {"name": "lint", "status": "completed", "conclusion": "success"},
+                {"name": "e2e", "status": "completed", "conclusion": "failure", "jobs": [
+                    {"name": "playwright", "status": "completed", "conclusion": "failure", "steps": [
+                        {"name": "Checkout", "status": "completed", "conclusion": "success"},
+                        {"name": "Run tests", "status": "completed", "conclusion": "failure"}]}]}]}]}"#,
+        )
+        .unwrap();
+        let g = LocalGit::from_spec(&format!("a/r={}", repo.display()))
+            .unwrap()
+            .with_pulls(seeds);
+        let head = g.branch_sha("a/r", "issue/7-x").await.unwrap().unwrap();
+        let main = g.branch_sha("a/r", "main").await.unwrap().unwrap();
+        assert_eq!(g.checks("a/r", &head).await.unwrap(), ChecksStatus::Red);
+        assert_eq!(g.checks("a/r", &main).await.unwrap(), ChecksStatus::None);
+        let runs = g.workflow_runs("a/r", &head).await.unwrap().items;
+        assert_eq!(runs.len(), 2);
+        assert!(
+            g.workflow_runs("a/r", &main)
+                .await
+                .unwrap()
+                .items
+                .is_empty()
+        );
+        let e2e = runs.iter().find(|r| r.name == "e2e").unwrap();
+        let jobs = g.run_jobs("a/r", e2e.id).await.unwrap().items;
+        assert_eq!(jobs[0].steps[1].number, 2);
+        assert_eq!(jobs[0].steps[1].conclusion.as_deref(), Some("failure"));
+        assert!(
+            g.run_jobs("other/r", e2e.id)
+                .await
+                .unwrap()
+                .items
+                .is_empty()
+        );
+    }
+
     /// `RUBATO_DEV_PULLS` (issue #82): a seeded pull request lists with its branch's head as
     /// git has it now, reads on its own with the base head, and its files are the three-dot diff.
     #[tokio::test]
@@ -758,6 +937,8 @@ mod tests {
         let head = g.branch_sha("a/r", "issue/7-x").await.unwrap().unwrap();
         let listed = g.open_pulls("a/r").await.unwrap();
         assert_eq!(listed.pulls.len(), 1);
+        // No seeded runs: no checks, as before #373.
+        assert_eq!(g.checks("a/r", &head).await.unwrap(), ChecksStatus::None);
         assert_eq!(listed.pulls[0].1.head_sha, head);
         assert_eq!(listed.pulls[0].1.base.as_deref(), Some("main"));
         let p = g.pull("a/r", 3).await.unwrap().unwrap();

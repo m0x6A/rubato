@@ -12,6 +12,7 @@ import { pinsApi } from "./features/pins/index.ts";
 import { PlansBoard, groupPlans } from "./features/plans/index.ts";
 import { ConnectedRepos, RepoView } from "./features/repos/index.ts";
 import { PullView } from "./features/pulls/index.ts";
+import { StatusView, failedCount } from "./features/status/index.ts";
 import { queueApi } from "./features/queue/index.ts";
 import { SettingsView, WorkspacesView } from "./features/settings/index.ts";
 import { WorkspaceMenu } from "./features/workspaces/index.ts";
@@ -27,7 +28,7 @@ import { liveMap } from "./shared/map.ts";
 import { PANEL_ACTION, type PanelSize, nextPanelSize, readPanelSize, storePanelSize, useSideBySide } from "./shared/panel.ts";
 import { HOME, type Route, type View, currentRoute, isPage, navigate, parentOf, useRoute } from "./shared/route.ts";
 
-type Tab = "issues" | "plans" | "companions" | "repos";
+type Tab = "issues" | "plans" | "companions" | "repos" | "status";
 
 /**
  * The nav entry a route's view sits under, if any. An issue, a new issue and a link that names
@@ -42,11 +43,15 @@ function tabOf(route: Route): Tab | null {
       return "companions";
     case "repos":
     case "repo":
-    case "pull":
       return "repos";
+    case "status":
+      return "status";
+    case "pull":
+      return route.from ? "status" : "repos";
     case "issue":
-      // A plan read from the board is still under Plans: that is where its way back leads.
-      return route.from ? "plans" : "issues";
+      // A plan read from the board is still under Plans, an issue opened from Status under
+      // Status: that is where its way back leads.
+      return route.from === "status" ? "status" : route.from ? "plans" : "issues";
     case "issues":
     case "new-issue":
     case "not-found":
@@ -665,6 +670,15 @@ export function App() {
             <button className={tab === "repos" ? "active" : ""} onClick={() => go({ view: "repos" })} data-testid="tab-repos">
               Repos
             </button>
+            <button
+              className={tab === "status" ? "active" : ""}
+              onClick={() => go({ view: "status" })}
+              data-testid="tab-status"
+              aria-label={overview && failedCount(overview) > 0 ? `Status (${failedCount(overview)} failed)` : undefined}
+              title="Issues, their pull requests and workflow runs; failed ones are counted"
+            >
+              Status{overview && failedCount(overview) > 0 && <span className="tab-count failed" aria-hidden="true">{failedCount(overview)}</span>}
+            </button>
             {/* One button, three sizes (#265). Stacked under 901 px, the panel has one size. */}
             {sideBySide && (
               <button
@@ -777,8 +791,8 @@ export function App() {
               onSection={(section) => go({ view: "issue", issue: selected.issue, section, from: route.from })}
               // The back button says where it goes: the list, or the board the plan was opened from
               // (Escape goes up, to the part's inspector when one is selected).
-              backLabel={route.from ? "← all plans" : "← all issues"}
-              onClose={() => go(route.from ? { view: "plans", list: route.from } : { view: "issues", list: "open" })}
+              backLabel={route.from === "status" ? "← status" : route.from ? "← all plans" : "← all issues"}
+              onClose={() => go(route.from === "status" ? { view: "status" } : route.from ? { view: "plans", list: route.from } : { view: "issues", list: "open" })}
               onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
               planOnMap={selected.plan ? <PlanInspector issue={selected} onSelect={onSelectOnMap} showDecisions={false} /> : null}
               onLaunch={onLaunch}
@@ -796,6 +810,13 @@ export function App() {
           {overview && route.view === "plans" && (
             <PlansBoard overview={overview} done={route.list === "plans-done"} onDone={(done) => go({ view: "plans", list: done ? "plans-done" : "plans" })} onOpen={(issue) => go({ view: "issue", issue, section: "plan", from: route.list })} />
           )}
+          {overview && route.view === "status" && (
+            <StatusView
+              overview={overview}
+              onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: "status" })}
+              onOpenPull={(repo, number) => go({ view: "pull", repo, number, from: "status" })}
+            />
+          )}
           {overview && route.view === "repos" && <ConnectedRepos overview={overview} onOpenRepo={(repo) => go({ view: "repo", repo })} />}
           {overview && route.view === "repo" && (
             <RepoView
@@ -803,15 +824,15 @@ export function App() {
               repo={route.repo}
               onBack={() => go({ view: "repos" })}
               onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
-              onOpenPull={(number) => go({ view: "pull", repo: route.repo, number })}
+              onOpenPull={(number) => go({ view: "pull", repo: route.repo, number, from: null })}
               onPin={onPin}
             />
           )}
           {overview && route.view === "pull" && (
             <section data-testid="pull-page" aria-label={`Pull request ${route.repo}#${route.number}`}>
               <p>
-                <button type="button" onClick={() => go({ view: "repo", repo: route.repo })}>
-                  ← {route.repo}
+                <button type="button" onClick={() => go(route.from ? { view: "status" } : { view: "repo", repo: route.repo })}>
+                  ← {route.from ? "status" : route.repo}
                 </button>
               </p>
               <PullView repo={route.repo} number={route.number} refreshKey={overview.generated_at} onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })} />

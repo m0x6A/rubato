@@ -212,9 +212,10 @@ body { background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font-ui);
 .empty { display: grid; place-items: center; height: 100%; color: var(--muted); }
 .panel { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
 .tabs { flex: none; display: flex; gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
-.tabs button { position: relative; flex: none; white-space: nowrap; min-height: 34px; padding: 6px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--chip-ink); }
+.tabs button { position: relative; flex: none; white-space: nowrap; min-height: 34px; padding: 6px 4px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--chip-ink); }
 .tabs button.active { background: none; color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-.tabs .panel-size { margin-left: auto; flex: none; min-width: 32px; font-size: 14px; }
+/* Five entries and their counts (#373): the size button stays in reach when the entries do not all fit. */
+.tabs .panel-size { margin-left: auto; flex: none; min-width: 28px; font-size: 14px; position: sticky; right: 0; background: var(--panel); }
 button, .button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--ink); cursor: pointer; text-decoration: none; }
 button.active, .button.primary, button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); font-weight: 600; }
 /* A step that cannot be taken back, asked a second time (Stop session, ADR 0062). */
@@ -852,7 +853,7 @@ body:has(.login) { background-color: var(--canvas); background-image: radial-gra
 /* UX walkthrough (2026-11-26) */
 /* The panel's tabs stay on one row: the count is a quiet chip, the button's aria-label says what it counts. */
 .tabs::-webkit-scrollbar { display: none; }
-.tab-count { display: inline-block; min-width: 1.6em; margin-left: 5px; padding: 0 5px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 10.5px; line-height: 1.5; font-weight: 500; text-align: center; color: var(--chip-ink); }
+.tab-count { display: inline-block; min-width: 1.6em; margin-left: 4px; padding: 0 4px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 10.5px; line-height: 1.5; font-weight: 500; text-align: center; color: var(--chip-ink); }
 .tabs button.active .tab-count { border-color: var(--accent); color: var(--ink); }
 .tab-count.live { border-color: var(--ok); color: var(--ok-ink); }
 /* Edit mode says how to edit. */
@@ -986,3 +987,11 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 /* What a flow carries is said on the seams of what is selected or pointed at (issue #357);
    elsewhere its dots or rings travel without words, so the Data and Control lenses stay readable. */
 .flow-label.quiet { visibility: hidden; pointer-events: none; }
+/* The Status view (#373): an issue, then a line per pull request under it. */
+.status-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.status-row > .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.status-row .issue-main { min-width: 0; overflow-wrap: anywhere; }
+.status-pull { font-size: 13px; overflow-wrap: anywhere; }
+.status-rest { margin-top: 12px; }
+.status-rest summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.tab-count.failed { border-color: var(--bad); color: var(--bad-ink); }

@@ -118,7 +118,7 @@ queue           issues queued on your own companions, in order  companion_queue
 session_messages  messages to your own launched session, at most once  session_messages
 session_log     prompts and last replies of launched sessions   session_log_entries
 github_poll     issue reads, open issues and pulls, placement   pull_requests, decisions, issue_meta, open_issues, issue_suggestions, backlog_repos, uncovered_repos, plan_signals, repo_pulls, repo_pulls_status
-pulls           a pull request's view, merging as the person    pr_merges
+pulls           a pull request's view, its workflow runs on demand (ADR 0091), merging as the person    pr_merges
 import          a plan written outside Rubato becomes your draft  (none)
 rooms           a plan's room: messages, seam notices, agents called in, turns  room_messages, room_agents, room_requests
 voice           a room's voice channel: LiveKit token, utterances in, spoken replies out  (none; clips in memory)
@@ -163,7 +163,7 @@ graph          this machine's copy of the context graph: fetch, check, apply; th
 `shared/` (`api.ts` request, `ApiError` and needs-login; `workspace.ts` the page's tenant and workspace,
 `inTenant()` for tenant paths and `scoped()` for map-scoped ones, ADR 0089; `format.ts`; `dnd.ts` the dragged issue;
 `motion.ts` the one motion switch, `data-motion` on `<html>`; `map.ts` `liveMap`, the map without
-its retired parts, for every reader that draws or offers ids, ADR 0077; `traffic.ts` `nothingObserved`, a fresh report with nothing in it; `trace.ts` the web's own client spans and their post to the relay, ADR 0082; `Menu.tsx` the one button-with-a-menu and `Confirm.tsx` the one inline ask-before-doing, issue #357; `route.ts` the view the URL's fragment names and the map selection beside it, `navigate()`, the way up from a view, issue #357; `finished.ts` the issues the
+its retired parts, for every reader that draws or offers ids, ADR 0077; `traffic.ts` `nothingObserved`, a fresh report with nothing in it; `trace.ts` the web's own client spans and their post to the relay, ADR 0082; `Menu.tsx` the one button-with-a-menu and `Confirm.tsx` the one inline ask-before-doing, issue #357; `route.ts` the view the URL's fragment names and the map selection beside it, `navigate()`, the way up from a view (an issue or a pull request opened from Status goes back there, issue #373), issue #357; `finished.ts` the issues the
 default views show and the Done views show, read from the server's `finished`; `panel.ts` the
 panel's three sizes, remembered per browser; `uuid.ts` a v4 id also over plain http, where
 browsers have no `crypto.randomUUID`, issue #304);
@@ -185,7 +185,8 @@ findings    what the map and the plans disagree about, in a view of its own  (no
 new_issue   "New issue here…": the form, pinned where begun      POST /api/issues
 plans       the plans board: proposed and open, Done on request, a row opens the plan in its issue; there: fit, Accept plan, drafts, plan text as Markdown (ADR 0079)    POST /api/plans/approve, GET /api/drafts/:id, GET /api/drafts/:id/revisions/:rev
 repos       connected repos and how fresh each context graph source is, loose sessions; one repo: what it provides, its open pull requests and issues  (none)
-pulls       a repo's pull requests, a pull request's view, merge as yourself  GET /api/pulls/:owner/:repo/:number, POST /api/pulls/merge
+pulls       a repo's pull requests, a pull request's view, merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
+status      every open issue with its pull requests and the workflow step each is on, failed first; a view of its own (ADR 0091)  (none; asks pulls for the runs)
 room        a plan's room: messages, notices, agents called in; its voice channel behind the voice flag  GET /api/room, POST /api/room/messages, POST, DELETE /api/room/agents, POST /api/room/requests/:id, POST /api/room/voice/token, utterance, join-failed, GET /api/room/voice/speech/:id
 workspaces  which application the map shows: the workspace menu, with the map's commit  (none; map calls go under /api/t/{tenant}/w/{ws})
 tenants     which tenant the page shows (chosen in the account menu); a tenant's members: invite by GitHub login, roles, remove (ADR 0087, 0088)  GET, POST /api/t/{tenant}/members; PUT, DELETE /api/t/{tenant}/members/:github_id
@@ -216,7 +217,7 @@ plan       Plan and its affected parts, O-rows, assumptions, decisions, the appr
 plan_hash  approval_hash (the record left out), bundle_paths, bundle_hash, adr_pins; shared fixtures with plan-check and the skill
 github     PullRequestState, DecisionRecord, ReviewRecord, ApprovalRecord and its source, ApprovalState, comment_counts
 progress   derive_progress, is_finished, Overview, IssueSummary (with closed and finished), SpendPoint, Backlog, Finding; OVERVIEW
-pulls      OpenPull, RepoPulls, PullDetail, MergeOffer, PlanGate, plan_gate, merge_refusal, MergeRequest, MergeResponse, reasons; PULL, PULLS_MERGE
+pulls      OpenPull, RepoPulls, PullDetail, PullRuns, WorkflowRun, RunPoint, RunsSource, MergeOffer, PlanGate, plan_gate, merge_refusal, MergeRequest, MergeResponse, reasons, limits; PULL, PULL_RUNS, PULLS_MERGE
 queue      QueuedIssue, QueueRequest, QueueOrder; QUEUE
 fleet      LaunchRole, FleetRequest, FleetAction, FleetResult, FleetOutcome, FleetEntry, LeadView, LEAD_HEADER, reasons, limits (ADR 0072; capability fleet)
 room       RoomMessage (with spoken), RoomAgent, RoomRequest, RoomView, RoomKey, RoomReply, call-in types, addressed_handles, reasons; ROOM, ROOM_MESSAGES, ROOM_AGENTS, ROOM_REQUEST

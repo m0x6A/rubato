@@ -471,6 +471,100 @@ pub struct MergeResponse {
     pub merge_sha: Option<String>,
 }
 
+/// Where a [`PullRuns`] answer came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunsSource {
+    /// GitHub Actions workflow runs, with the job and step of each unfinished or failed one.
+    Actions,
+    /// The installation may not read Actions: check runs at the head, one per run, no steps.
+    Checks,
+}
+
+/// The place in a workflow run a reader should look (ADR 0091): the job and step it failed
+/// at, or the ones it is on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunPoint {
+    pub job: String,
+    /// Absent when GitHub has not listed the job's steps yet, or the job only waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// The step's number as GitHub counts them, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_number: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_total: Option<u32>,
+    /// Other jobs of the run that failed too.
+    #[serde(default)]
+    pub more_failed: u32,
+    /// The job on GitHub.
+    pub url: String,
+}
+
+/// One workflow run at a pull request's head; with [`RunsSource::Checks`], one check run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkflowRun {
+    /// The workflow's name; the check's name when the source is checks.
+    pub name: String,
+    /// `queued`, `in_progress` or `completed`, as GitHub says.
+    pub status: String,
+    /// `success`, `failure`, `cancelled`, … once completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conclusion: Option<String>,
+    pub url: String,
+    /// 1 unless the run was run again.
+    pub attempt: u32,
+    /// Absent for a run that passed, one whose jobs were not read, and with the checks source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<RunPoint>,
+}
+
+impl WorkflowRun {
+    /// Still queued or running.
+    pub fn unfinished(&self) -> bool {
+        self.status != "completed"
+    }
+
+    /// Finished, and not as a success: anything but `success`, `neutral` or `skipped`, the
+    /// rule the folded checks use.
+    pub fn failed(&self) -> bool {
+        !self.unfinished()
+            && !matches!(
+                self.conclusion.as_deref(),
+                Some("success" | "neutral" | "skipped")
+            )
+    }
+}
+
+/// A pull request's workflow runs at its head (`GET` [`routes::PULL_RUNS`], ADR 0091), read
+/// from GitHub when someone looks and kept in memory. Facts shown beside an issue; never an
+/// input to progress.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PullRuns {
+    pub repo: String,
+    pub number: u64,
+    /// The head the runs are of.
+    pub head_sha: String,
+    pub source: RunsSource,
+    /// Failed first, then unfinished, then the rest; by name inside each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<WorkflowRun>,
+    /// There is more than was read: a full page, or more runs needing their jobs than are read.
+    #[serde(default)]
+    pub cut: bool,
+    /// When GitHub was read for this answer.
+    pub read_at: DateTime<Utc>,
+}
+
+/// Names in a [`PullRuns`] are cut at this many bytes.
+pub const RUN_NAME_MAX: usize = 120;
+/// Runs at a head, and jobs of a run, are read one page of this many.
+pub const RUNS_PER_PAGE: usize = 30;
+/// At most this many unfinished or failed runs of one pull request have their jobs read.
+pub const RUNS_WITH_JOBS: usize = 3;
+/// GitHub calls a tenant may spend on runs reads per minute (ADR 0091).
+pub const RUNS_CALLS_PER_MINUTE: u32 = 30;
+
 /// Why Rubato will not merge, in the order [`merge_refusal`] checks them: the `reason` of a 409
 /// or 502 answer, `MergeOffer.why_not` and `rubato.reason` on `rubato.web.rejected`.
 pub mod reason {
@@ -492,6 +586,10 @@ pub mod reason {
     pub const UNKNOWN_REPO: &str = "unknown_repo";
     /// A read the merge needs failed (GitHub, or the derived state): nothing was sent.
     pub const GITHUB_FAILED: &str = "github_failed";
+    /// The pull request is not in the stored listing of open pull requests (runs, ADR 0091).
+    pub const NO_PULL: &str = "no_pull";
+    /// The tenant's budget for runs reads is spent and there is no earlier answer (ADR 0091).
+    pub const THROTTLED: &str = "throttled";
     /// Every reason [`super::merge_refusal`] returns, in its order.
     pub const ORDER: [&str; 10] = [
         NOT_OPEN,
@@ -511,6 +609,8 @@ pub mod reason {
 pub mod routes {
     /// `GET`: a pull request's view.
     pub const PULL: &str = "/api/pulls/{owner}/{repo}/{number}";
+    /// `GET`: a [`super::PullRuns`], the workflow runs at an open pull request's head.
+    pub const PULL_RUNS: &str = "/api/pulls/{owner}/{repo}/{number}/runs";
     /// `POST` a [`super::MergeRequest`].
     pub const PULLS_MERGE: &str = "/api/pulls/merge";
 }

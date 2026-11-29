@@ -52,6 +52,7 @@ pub fn all() -> Vec<(&'static str, Schema)> {
         one::<crate::approve::DraftApproveRequest>("draft_approve_request"),
         one::<crate::approve::DraftApproveResponse>("draft_approve_response"),
         one::<crate::pulls::PullDetail>("pull_detail"),
+        one::<crate::pulls::PullRuns>("pull_runs"),
         one::<crate::pulls::MergeRequest>("merge_request"),
         one::<crate::pulls::MergeResponse>("merge_response"),
         one::<crate::progress::Overview>("overview"),

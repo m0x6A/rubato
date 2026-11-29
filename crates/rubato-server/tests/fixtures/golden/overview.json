@@ -578,6 +578,12 @@
               "from": "github",
               "kind": "data",
               "to": "rubato-server"
+            },
+            {
+              "carries": "a pull request's workflow runs at its head, and the jobs and steps of its unfinished and failed runs, when someone looks (ADR 0091)",
+              "from": "github",
+              "kind": "data",
+              "to": "rubato-server"
             }
           ],
           "from": "rubato-server",
@@ -785,7 +791,7 @@
           "description": "The browser reads the whole picture in one payload, is told when it changed, and writes what a person does on the map.",
           "flows": [
             {
-              "carries": "Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; a pull request's detail; a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)",
+              "carries": "Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; a pull request's detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)",
               "from": "rubato-server",
               "kind": "data",
               "to": "web"
