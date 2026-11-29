@@ -519,3 +519,11 @@ Not done, and a question for Mattias: **the Data flow and Control flow lenses dr
 label at once**, which is the densest thing left on any view. Options: (a) draw a seam's flow
 labels only while the seam or one of its parts is selected or pointed at, and dots always;
 (b) keep every label; (c) labels only above a zoom level.
+
+Answered by Mattias on 2026-11-28: (a). Built so: in the Data flow and Control flow lenses a
+flow's label shows on the seams of the part or seam that is selected or pointed at (a chip, a
+part, or a label itself, with 400 ms of grace on leaving so the pointer can reach a label and
+read it in full). Everywhere else the dots and rings travel without words. A plan's flows and a
+scenario's step are always said. The key says how to read a flow. Scenario
+`@map.flow-labels-on-demand`; on the seeded map, 26 labels drawn, none said with nothing
+selected, 4 with `web` selected.

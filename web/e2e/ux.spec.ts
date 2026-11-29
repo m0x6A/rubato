@@ -172,3 +172,39 @@ test("the issue list is three lists, one at a time, each with its address", { ta
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/issues$/);
 });
+
+test("a flow says what it carries only on the seams of what is selected or pointed at", { tag: ["@map.flow-labels-on-demand"] }, async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("node-web")).toBeVisible();
+  await page.getByRole("radio", { name: /^Data flow/ }).click();
+  const all = page.locator(".flow-label");
+  const said = page.locator(".flow-label:not(.quiet)");
+  // Nothing selected: every flow is drawn, as dots, none with its words.
+  await expect.poll(() => all.count()).toBeGreaterThan(10);
+  await expect(said).toHaveCount(0);
+  const total = await all.count();
+
+  // Pointing at a seam's chip says that seam's flows; leaving takes the words away.
+  await page.getByTestId("seam-web-server").hover();
+  await expect.poll(() => said.count()).toBeGreaterThan(0);
+  const pointed = await said.evaluateAll((els) => [...new Set(els.map((e) => (e.getAttribute("data-testid") ?? "").replace(/^flow-/, "").split("#")[0]))]);
+  expect(pointed).toEqual(["web-server"]);
+  await expect(said.first()).toBeVisible();
+  await page.mouse.move(2, 400);
+  await expect(said).toHaveCount(0);
+
+  // A part selected: the flows of its seams, and of no other.
+  await page.getByTestId("node-web").click();
+  await expect.poll(() => said.count()).toBeGreaterThan(0);
+  const seams = await said.evaluateAll((els) => [...new Set(els.map((e) => (e.getAttribute("data-testid") ?? "").replace(/^flow-/, "").split("#")[0]))]);
+  for (const s of seams) {
+    expect(s, s).toMatch(/^web-/);
+  }
+  const n = await said.count();
+  expect(n).toBeLessThan(total);
+  console.log(`flow labels: ${total} drawn, 0 said with nothing selected, ${n} with web selected`);
+
+  // A plan's flows are few and are what its lens is for: always said.
+  await page.goto("/#/issues/m0x6A/rubato/901");
+  await expect(page.locator('.flow-label:not(.quiet)')).toHaveCount(2);
+});

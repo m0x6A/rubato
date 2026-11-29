@@ -983,6 +983,10 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 /* In its own view the list of findings needs no second count. */
 .findings-view .findings > strong { display: none; }
 .repo-work li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 3px 0; }
+
+/* What a flow carries is said on the seams of what is selected or pointed at (issue #357);
+   elsewhere its dots or rings travel without words, so the Data and Control lenses stay readable. */
+.flow-label.quiet { visibility: hidden; pointer-events: none; }
 /* The Status view (#373): an issue, then a line per pull request under it. */
 .status-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .status-row > .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
