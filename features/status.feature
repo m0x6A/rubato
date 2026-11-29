@@ -1,7 +1,15 @@
 Feature: Status
-  One view of what is failing and where each piece of work is: every open issue with its pull
+  One page of what is failing and where each piece of work is: every open issue with its pull
   requests and the GitHub Actions runs at each head, down to the job and step (issue #373,
-  ADR 0091).
+  ADR 0091). A page of its own, beside the map and not inside its panel (issue #378).
+
+  @status.page-of-its-own
+  Scenario: Status is a page of its own, entered from the top bar
+    When a person chooses Status in the top bar
+    Then Status takes the whole window as a table, and the map and its panel do not show
+    And the panel has no Status entry
+    When they choose Map in the top bar
+    Then the map shows again with the view they left
 
   @status.failed-step-first
   Scenario: A failed workflow run is first and names the step it failed at
@@ -36,5 +44,7 @@ Feature: Status
   Scenario: A row opens its issue and its pull request, and both come back to Status
     When a person opens the issue of a row, and then goes back
     Then Status shows again
-    When they open the pull request of a row, and then go back
-    Then Status shows again, and the Status entry stayed active meanwhile
+    When they open the pull request of a row
+    Then it shows as a page of its own, and the Status entry stays active
+    When they go back
+    Then Status shows again

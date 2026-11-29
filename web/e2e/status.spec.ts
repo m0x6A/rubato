@@ -24,7 +24,7 @@ async function open(page: import("@playwright/test").Page) {
 
 test("a failed run is first and names its step; a running one says the step it is on", { tag: ["@status.failed-step-first", "@status.running-step"] }, async ({ page }) => {
   await open(page);
-  const rows = page.getByTestId("status-rows").locator("> li");
+  const rows = page.getByTestId("status-rows").locator("> tbody");
   await expect(rows.first()).toHaveAttribute("data-mark", "failed");
   const failed = page.getByTestId("status-pull-931");
   await expect(failed).toContainText("failed");
@@ -33,7 +33,7 @@ test("a failed run is first and names its step; a running one says the step it i
   await expect(page.getByTestId("tab-status")).toHaveAccessibleName(/Status \(1 failed\)/);
   const running = page.getByTestId("status-pull-932");
   await expect(running).toContainText("ci: test, step 3 of 4 cargo test");
-  await expect(running).toContainText(/read \d+[sm] ago/);
+  await expect(running.locator(".status-read")).toHaveText(/^\d+[sm] ago$/);
   // Failed before running.
   const marks = await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-mark")));
   expect(marks.indexOf("failed")).toBeLessThan(marks.indexOf("running"));
@@ -69,14 +69,17 @@ test("a row opens its issue and its pull request, and both come back to Status",
   await page.getByTestId("status-without-pull").locator("summary").click();
   await page.getByTestId("status-row-915").getByRole("button", { name: "m0x6A/rubato#915" }).click();
   await expect(page).toHaveURL(/#\/issues\/m0x6A\/rubato\/915\?from=status$/);
+  // An issue shows beside the map, where it can be pinned and launched.
   await expect(page.getByTestId("issue-detail")).toContainText("m0x6A/rubato#915");
-  await expect(page.getByTestId("tab-status")).toHaveClass(/active/);
+  await expect(page.locator("section.map")).toBeVisible();
   await page.getByRole("button", { name: "← status" }).click();
   await expect(page).toHaveURL(/#\/status$/);
 
   await page.getByTestId("status-pull-931").getByRole("button", { name: "PR #931" }).click();
   await expect(page).toHaveURL(/#\/pulls\/m0x6A\/rubato\/931\?from=status$/);
   await expect(page.getByTestId("pull-view")).toContainText("A change whose tests fail");
+  await expect(page.locator("main.page[data-view=\"pull\"]")).toBeVisible();
+  await expect(page.locator("section.map")).toBeHidden();
   await expect(page.getByTestId("tab-status")).toHaveClass(/active/);
   // Escape goes up, as everywhere: to Status, not to the repo.
   await page.keyboard.press("Escape");
@@ -87,11 +90,24 @@ test("a row opens its issue and its pull request, and both come back to Status",
   await expect(page.getByTestId("pull-view")).toBeVisible();
 });
 
-test("the five entries of the nav fit on one row in the narrow panel", { tag: ["@status.failed-step-first"] }, async ({ page }) => {
+test("Status is a page of its own: the whole window, no map, no panel; Map returns to the view left", { tag: ["@status.page-of-its-own"] }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await open(page);
-  // Nothing scrolls out of sight: the entries, the failed count and the size button all show.
-  const nav = await page.locator("nav.tabs").evaluate((n) => ({ width: n.clientWidth, needs: n.scrollWidth }));
-  expect(nav.needs, `the nav needs ${nav.needs}px of ${nav.width}px`).toBeLessThanOrEqual(nav.width);
-  await expect(page.getByTestId("panel-size")).toBeInViewport();
+  await page.goto("/#/plans");
+  await expect(page.getByTestId("place-map")).toHaveAttribute("aria-current", "page");
+  // The panel has four entries, and Status is not one of them.
+  await expect(page.locator("aside.panel nav.tabs button:not(.panel-size)")).toHaveText([/^Issues/, /^Plans/, /^Companions/, /^Repos/]);
+  await page.getByTestId("tab-status").click();
+  await expect(page).toHaveURL(/#\/status$/);
+  await expect(page.locator("main.page[data-view=\"status\"]")).toBeVisible();
+  await expect(page.locator("section.map")).toBeHidden();
+  await expect(page.locator("aside.panel")).toHaveCount(0);
+  await expect(page.getByTestId("tab-status")).toHaveAttribute("aria-current", "page");
+  // A table across the window, not a 400 px column.
+  await expect(page.getByTestId("status-rows").getByRole("columnheader")).toHaveText(["Issue", "Pull request", "Checks", "Workflow, job and step", "Read"]);
+  const width = (await page.getByTestId("status-rows").boundingBox())!.width;
+  expect(width, `the table is ${width}px wide`).toBeGreaterThan(900);
+  // Map goes back to the view the person left.
+  await page.getByTestId("place-map").click();
+  await expect(page).toHaveURL(/#\/plans$/);
+  await expect(page.locator("section.map")).toBeVisible();
 });

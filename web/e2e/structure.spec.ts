@@ -23,7 +23,6 @@ const PANEL: [fragment: string, view: string][] = [
   ["#/companions/pair", "pair"],
   ["#/repos", "repos"],
   ["#/repos/m0x6A/rubato", "repo"],
-  ["#/pulls/m0x6A/rubato/917", "pull"],
   ["#/findings", "findings"],
   ["#/nowhere", "not-found"],
 ];
@@ -33,6 +32,9 @@ const PAGES: [fragment: string, view: string][] = [
   ["#/settings", "settings"],
   ["#/settings/workspaces", "workspaces"],
   ["#/members", "members"],
+  // Status and a pull request are pages of their own (issue #378).
+  ["#/status", "status"],
+  ["#/pulls/m0x6A/rubato/917", "pull"],
 ];
 
 /** How many view roots the page shows, and whether a findings list sits outside the view. */
@@ -44,7 +46,7 @@ async function shape(page: import("@playwright/test").Page) {
   }));
 }
 
-test("every address shows one view, with nothing stacked above it, under a top bar of four", { tag: ["@navigation.one-view", "@findings.own-view"] }, async ({ page }) => {
+test("every address shows one view, with nothing stacked above it, under a top bar of five", { tag: ["@navigation.one-view", "@findings.own-view"] }, async ({ page }) => {
   let checked = 0;
   for (const [fragment, view] of PANEL) {
     await page.goto(`/${fragment}`);
@@ -55,7 +57,7 @@ test("every address shows one view, with nothing stacked above it, under a top b
     const s = await shape(page);
     expect(s.roots, fragment).toEqual([view]);
     expect(s.strayFindings, fragment).toBe(0);
-    expect(s.topBar, fragment).toBe(4);
+    expect(s.topBar, fragment).toBe(5);
     await expect(page.locator("section.map"), fragment).toBeVisible();
     checked += 1;
   }
@@ -66,7 +68,7 @@ test("every address shows one view, with nothing stacked above it, under a top b
     await expect(workspaceButton(page), fragment).toBeVisible();
     const s = await shape(page);
     expect(s.roots, fragment).toEqual([view]);
-    expect(s.topBar, fragment).toBe(4);
+    expect(s.topBar, fragment).toBe(5);
     await expect(page.getByTestId("body"), fragment).toHaveAttribute("data-page", view);
     // Hidden, not gone: the map keeps its lens and its positions for when the page closes.
     await expect(page.locator("section.map"), fragment).toBeHidden();
@@ -87,7 +89,7 @@ test("every address shows one view, with nothing stacked above it, under a top b
     // The row, and under it only the folded key.
     expect((await band.boundingBox())!.height, lens).toBeLessThan(90);
   }
-  console.log(`checked ${checked} addresses: one view each, a top bar of four; the map band in 3 lenses: one row`);
+  console.log(`checked ${checked} addresses: one view each, a top bar of five; the map band in 3 lenses: one row`);
   expect(checked).toBe(PANEL.length + PAGES.length);
 });
 

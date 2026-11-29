@@ -21,43 +21,51 @@ const MARK: Record<Mark, { cls: string; word: string }> = {
 /** A reading this old says so even when nothing in it is running. */
 const OLD_MS = 5 * 60_000;
 
-function PullLine({ pull, state, onOpen }: { pull: OpenPull; state: RunsState | undefined; onOpen: () => void }) {
+/** The cells of one pull request: what it is, how its checks stand, where its workflow is, how old that reading is. */
+function PullCells({ pull, state, onOpen }: { pull: OpenPull; state: RunsState | undefined; onOpen: () => void }) {
   const mark = MARK[pull.checks === "none" ? "waiting" : markOf(pull)];
   const line = runLine(pull, state?.runs ?? null);
   const read = state?.runs && state.runs.head_sha === pull.head_sha ? state.runs.read_at : null;
   const showAge = read !== null && (line.running || Date.now() - Date.parse(read) > OLD_MS);
   return (
-    <div className="status-pull" data-testid={`status-pull-${pull.number}`}>
-      <span className={mark.cls}>{pull.checks === "none" ? "no checks" : mark.word}</span>{" "}
-      <button type="button" className="link" onClick={onOpen} title={pull.title}>
-        PR #{pull.number}
-      </button>
-      {pull.draft && (
-        <>
-          {" "}
-          <span className="badge draft-badge">draft</span>
-        </>
-      )}{" "}
-      {/* The badge already says what the folded checks say: words only when the runs add some. */}
-      {line.plain ? null : line.href && /^https?:\/\//.test(line.href) ? (
-        <a href={line.href} target="_blank" rel="noreferrer" title="Opens the job on GitHub">
-          {line.text} ↗
-        </a>
-      ) : (
-        <span>{line.text}</span>
-      )}
-      {line.moreFailed > 0 && <span className="muted"> · +{line.moreFailed} more failed</span>}
-      {showAge && read && <span className="muted"> · read {relative(read)}</span>}
-      {state?.failed && <span className="muted"> · could not read runs</span>}
-    </div>
+    <>
+      <td className="status-pr">
+        <button type="button" className="link" onClick={onOpen}>
+          PR #{pull.number}
+        </button>{" "}
+        <span className="muted">{pull.title}</span>
+        {pull.draft && (
+          <>
+            {" "}
+            <span className="badge draft-badge">draft</span>
+          </>
+        )}
+      </td>
+      <td>
+        <span className={mark.cls}>{pull.checks === "none" ? "no checks" : mark.word}</span>
+      </td>
+      <td className="status-run">
+        {/* The badge already says what the folded checks say: words only when the runs add some. */}
+        {line.plain ? null : line.href && /^https?:\/\//.test(line.href) ? (
+          <a href={line.href} target="_blank" rel="noreferrer" title="Opens the job on GitHub">
+            {line.text} ↗
+          </a>
+        ) : (
+          <span>{line.text}</span>
+        )}
+        {line.moreFailed > 0 && <span className="muted"> · +{line.moreFailed} more failed</span>}
+        {state?.failed && <span className="muted">{line.plain ? "" : " · "}could not read runs</span>}
+      </td>
+      <td className="status-read muted">{showAge && read ? relative(read) : ""}</td>
+    </>
   );
 }
 
 /**
- * The Status view (issue #373): what is failing, and where each piece of work is right now.
- * One row per open issue with its pull requests and the workflow step each is on; failed rows
- * first. Nothing to do here but look and go: the issue and the pull request open in Rubato, the
- * job on GitHub.
+ * The Status page (issues #373, #378): what is failing, and where each piece of work is right
+ * now. A table with one group of rows per open issue, a row per pull request of it with the
+ * workflow step it is on; failed first. Nothing to do here but look and go: the issue and the
+ * pull request open in Rubato, the job on GitHub.
  */
 export function StatusView({ overview, onOpenIssue, onOpenPull }: Props) {
   const { rows, withoutPull } = statusRows(overview);
@@ -65,33 +73,48 @@ export function StatusView({ overview, onOpenIssue, onOpenPull }: Props) {
   const noSteps = [...runs.values()].some((s) => s.runs?.source === "checks");
   return (
     <section data-testid="status-view" aria-label="Status">
-      {rows.length === 0 && <p className="muted">No open pull requests.</p>}
-      <ul className="plain" data-testid="status-rows">
-        {rows.map((row) => (
-          <li key={row.key} className="status-row" data-testid={`status-row-${row.issue ? row.issue.issue.number : `pull-${row.pulls[0]?.number}`}`} data-mark={row.mark}>
-            {row.issue ? (
-              <div className="row">
-                <span className="issue-main">
-                  <button type="button" className="link" onClick={() => row.issue && onOpenIssue(row.issue.issue)}>
-                    {issueKey(row.issue.issue)}
-                  </button>{" "}
-                  <span className="muted">{row.issue.title ?? ""}</span>
-                </span>
-                <span className={`badge ${row.issue.progress.state}`}>{STATE_LABEL[row.issue.progress.state]}</span>
-              </div>
-            ) : (
-              <div className="row">
-                <span className="issue-main">
-                  <span className="muted">{row.pulls[0]?.repo}</span> {row.pulls[0]?.title}
-                </span>
-              </div>
-            )}
-            {row.pulls.map((p) => (
-              <PullLine key={pullKey(p)} pull={p} state={runs.get(pullKey(p))} onOpen={() => onOpenPull(p.repo, p.number)} />
+      <h2>Status</h2>
+      {rows.length === 0 ? (
+        <p className="muted">No open pull requests.</p>
+      ) : (
+        <div className="status-scroll">
+          <table className="status-table" data-testid="status-rows">
+            <thead>
+              <tr>
+                <th scope="col">Issue</th>
+                <th scope="col">Pull request</th>
+                <th scope="col">Checks</th>
+                <th scope="col">Workflow, job and step</th>
+                <th scope="col">Read</th>
+              </tr>
+            </thead>
+            {rows.map((row) => (
+              <tbody key={row.key} className="status-group" data-testid={`status-row-${row.issue ? row.issue.issue.number : `pull-${row.pulls[0]?.number}`}`} data-mark={row.mark}>
+                {row.pulls.map((p, n) => (
+                  <tr key={pullKey(p)} data-testid={`status-pull-${p.number}`}>
+                    {n === 0 && (
+                      <th scope="rowgroup" rowSpan={row.pulls.length} className="status-issue">
+                        {row.issue ? (
+                          <>
+                            <button type="button" className="link" onClick={() => row.issue && onOpenIssue(row.issue.issue)}>
+                              {issueKey(row.issue.issue)}
+                            </button>{" "}
+                            <span className={`badge ${row.issue.progress.state}`}>{STATE_LABEL[row.issue.progress.state]}</span>
+                            <span className="status-title muted">{row.issue.title ?? ""}</span>
+                          </>
+                        ) : (
+                          <span className="muted">{p.repo} · no tracked issue</span>
+                        )}
+                      </th>
+                    )}
+                    <PullCells pull={p} state={runs.get(pullKey(p))} onOpen={() => onOpenPull(p.repo, p.number)} />
+                  </tr>
+                ))}
+              </tbody>
             ))}
-          </li>
-        ))}
-      </ul>
+          </table>
+        </div>
+      )}
       {noSteps && (
         <p className="muted" data-testid="status-no-steps">
           Steps are not readable: the GitHub App lacks Actions: read.

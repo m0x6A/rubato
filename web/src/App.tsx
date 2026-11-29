@@ -28,7 +28,7 @@ import { liveMap } from "./shared/map.ts";
 import { PANEL_ACTION, type PanelSize, nextPanelSize, readPanelSize, storePanelSize, useSideBySide } from "./shared/panel.ts";
 import { HOME, type Route, type View, currentRoute, isPage, navigate, parentOf, useRoute } from "./shared/route.ts";
 
-type Tab = "issues" | "plans" | "companions" | "repos" | "status";
+type Tab = "issues" | "plans" | "companions" | "repos";
 
 /**
  * The nav entry a route's view sits under, if any. An issue, a new issue and a link that names
@@ -44,14 +44,10 @@ function tabOf(route: Route): Tab | null {
     case "repos":
     case "repo":
       return "repos";
-    case "status":
-      return "status";
-    case "pull":
-      return route.from ? "status" : "repos";
     case "issue":
-      // A plan read from the board is still under Plans, an issue opened from Status under
-      // Status: that is where its way back leads.
-      return route.from === "status" ? "status" : route.from ? "plans" : "issues";
+      // A plan read from the board is still under Plans: that is where its way back leads.
+      // Status is a page of its own (issue #378), so an issue opened from it sits under Issues.
+      return route.from && route.from !== "status" ? "plans" : "issues";
     case "issues":
     case "new-issue":
     case "not-found":
@@ -365,7 +361,8 @@ export function App() {
       // Up one level, never Back: a pasted link has no history to go back to. A page that took
       // the panel's place closes to where the person was.
       const here = currentRoute();
-      const up = isPage(here) ? { ...returnTo.current, sel: here.sel } : parentOf(here);
+      // A pull request's page has a way up of its own: Status, or its repo.
+      const up = here.view === "pull" ? parentOf(here) : isPage(here) ? { ...returnTo.current, sel: here.sel } : parentOf(here);
       if (!up) {
         return;
       }
@@ -549,6 +546,8 @@ export function App() {
   /** An operator in no tenant has one page: their own (ADR 0088). */
   const operatorOnly = noTenant && me?.operator === true;
   const page = isPage(route) || operatorOnly;
+  /** On Status, or on a pull request opened from it. */
+  const onStatus = route.view === "status" || (route.view === "pull" && route.from === "status");
   /** The views under the Issues tab that are about issues: the list, an issue, a link that named nothing. */
   const onIssues = route.view === "issues" || route.view === "issue" || route.view === "not-found";
   /** The plain issue list: nothing open in its place. */
@@ -562,6 +561,25 @@ export function App() {
             <strong>Rubato</strong>
           </a>
           {overview && <WorkspaceMenu overview={overview} onSwitch={switchWorkspace} onConfigure={() => go({ view: "settings" })} onWorkspaces={() => go({ view: "workspaces" })} />}
+          {/* The two places of the app (issue #378): the map with its panel, and Status, a page of its own. */}
+          {overview && (
+            <nav className="tabs places" aria-label="Places">
+              <button type="button" className={page ? "" : "active"} aria-current={page ? undefined : "page"} onClick={() => page && closePage()} data-testid="place-map" title="The map, with issues, plans, companions and repos beside it">
+                Map
+              </button>
+              <button
+                type="button"
+                className={onStatus ? "active" : ""}
+                aria-current={onStatus ? "page" : undefined}
+                onClick={() => go({ view: "status" })}
+                data-testid="tab-status"
+                aria-label={failedCount(overview) > 0 ? `Status (${failedCount(overview)} failed)` : undefined}
+                title="Issues, their pull requests and workflow runs; failed ones are counted"
+              >
+                Status{failedCount(overview) > 0 && <span className="tab-count failed" aria-hidden="true">{failedCount(overview)}</span>}
+              </button>
+            </nav>
+          )}
         </div>
         <div className="status">
           {/* A signal that stopped must not look live: the words show whenever it has. */}
@@ -631,7 +649,22 @@ export function App() {
         </section>
         {page ? (
           <main className="page" data-view={operatorOnly ? "operator" : route.view}>
-            {route.view === "members" && myTenant && me ? (
+            {route.view === "status" && overview && !operatorOnly ? (
+              <StatusView
+                overview={overview}
+                onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: "status" })}
+                onOpenPull={(repo, number) => go({ view: "pull", repo, number, from: "status" })}
+              />
+            ) : route.view === "pull" && overview && !operatorOnly ? (
+              <section data-testid="pull-page" aria-label={`Pull request ${route.repo}#${route.number}`}>
+                <p>
+                  <button type="button" onClick={() => go(route.from ? { view: "status" } : { view: "repo", repo: route.repo })}>
+                    ← {route.from ? "status" : route.repo}
+                  </button>
+                </p>
+                <PullView repo={route.repo} number={route.number} refreshKey={overview.generated_at} onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: route.from })} />
+              </section>
+            ) : route.view === "members" && myTenant && me ? (
               <MembersView tenant={myTenant} me={me.login} onClose={closePage} onNotice={(text) => setNotice(text)} />
             ) : route.view === "operator" || operatorOnly ? (
               <AdminView onClose={closePage} onNotice={(text) => setNotice(text)} />
@@ -669,15 +702,6 @@ export function App() {
             </button>
             <button className={tab === "repos" ? "active" : ""} onClick={() => go({ view: "repos" })} data-testid="tab-repos">
               Repos
-            </button>
-            <button
-              className={tab === "status" ? "active" : ""}
-              onClick={() => go({ view: "status" })}
-              data-testid="tab-status"
-              aria-label={overview && failedCount(overview) > 0 ? `Status (${failedCount(overview)} failed)` : undefined}
-              title="Issues, their pull requests and workflow runs; failed ones are counted"
-            >
-              Status{overview && failedCount(overview) > 0 && <span className="tab-count failed" aria-hidden="true">{failedCount(overview)}</span>}
             </button>
             {/* One button, three sizes (#265). Stacked under 901 px, the panel has one size. */}
             {sideBySide && (
@@ -810,13 +834,6 @@ export function App() {
           {overview && route.view === "plans" && (
             <PlansBoard overview={overview} done={route.list === "plans-done"} onDone={(done) => go({ view: "plans", list: done ? "plans-done" : "plans" })} onOpen={(issue) => go({ view: "issue", issue, section: "plan", from: route.list })} />
           )}
-          {overview && route.view === "status" && (
-            <StatusView
-              overview={overview}
-              onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: "status" })}
-              onOpenPull={(repo, number) => go({ view: "pull", repo, number, from: "status" })}
-            />
-          )}
           {overview && route.view === "repos" && <ConnectedRepos overview={overview} onOpenRepo={(repo) => go({ view: "repo", repo })} />}
           {overview && route.view === "repo" && (
             <RepoView
@@ -827,16 +844,6 @@ export function App() {
               onOpenPull={(number) => go({ view: "pull", repo: route.repo, number, from: null })}
               onPin={onPin}
             />
-          )}
-          {overview && route.view === "pull" && (
-            <section data-testid="pull-page" aria-label={`Pull request ${route.repo}#${route.number}`}>
-              <p>
-                <button type="button" onClick={() => go(route.from ? { view: "status" } : { view: "repo", repo: route.repo })}>
-                  ← {route.from ? "status" : route.repo}
-                </button>
-              </p>
-              <PullView repo={route.repo} number={route.number} refreshKey={overview.generated_at} onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })} />
-            </section>
           )}
           {overview && tab === "companions" && (
             <CompanionsPanel

@@ -991,7 +991,29 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 .status-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .status-row > .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .status-row .issue-main { min-width: 0; overflow-wrap: anywhere; }
-.status-pull { font-size: 13px; overflow-wrap: anywhere; }
 .status-rest { margin-top: 12px; }
 .status-rest summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .tab-count.failed { border-color: var(--bad); color: var(--bad-ink); }
+/* Status as a page of its own (issue #378): a table across the window; the top bar names the two places. */
+.places { border-bottom: 0; margin-left: 8px; overflow: visible; }
+.places button { padding: 6px 10px; }
+.tabs button.active .tab-count.failed { border-color: var(--bad); color: var(--bad-ink); }
+.page[data-view="status"] > * { max-width: 1280px; }
+.page[data-view="status"] h2 { margin: 0 0 12px; font-size: 15px; }
+.status-scroll { overflow-x: auto; }
+.status-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.status-table th, .status-table td { text-align: left; padding: 8px 12px 8px 0; vertical-align: top; overflow-wrap: anywhere; }
+.status-table thead th { font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.status-group { border-bottom: 1px solid var(--line); }
+.status-issue { font-weight: 400; width: 30%; }
+.status-title { display: block; margin-top: 2px; }
+.status-pr { width: 26%; }
+.status-read { white-space: nowrap; }
+/* Narrow: each pull request is a block, the issue above it; the column names would say nothing. */
+@media (max-width: 700px) {
+  .status-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .status-table, .status-table tbody, .status-table tr, .status-table th, .status-table td { display: block; width: auto; }
+  .status-table th, .status-table td { padding: 2px 0; }
+  .status-group { padding: 8px 0; }
+  .status-table td:empty { display: none; }
+}

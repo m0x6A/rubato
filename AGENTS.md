@@ -159,7 +159,7 @@ graph          this machine's copy of the context graph: fetch, check, apply; th
 ```
 <!-- /slices -->
 <!-- slices: web -->
-`web/src/`: composition root `main.tsx`, `App.tsx` (shell: the top bar's two menus, the panel's nav and its one view from the route, the pages that hide the map, the panel's size, handlers; issue #357);
+`web/src/`: composition root `main.tsx`, `App.tsx` (shell: the top bar's two menus and its two places, Map and Status, issue #378; the panel's nav and its one view from the route, the pages that hide the map, the panel's size, handlers; issue #357);
 `shared/` (`api.ts` request, `ApiError` and needs-login; `workspace.ts` the page's tenant and workspace,
 `inTenant()` for tenant paths and `scoped()` for map-scoped ones, ADR 0089; `format.ts`; `dnd.ts` the dragged issue;
 `motion.ts` the one motion switch, `data-motion` on `<html>`; `map.ts` `liveMap`, the map without
@@ -185,8 +185,8 @@ findings    what the map and the plans disagree about, in a view of its own  (no
 new_issue   "New issue here…": the form, pinned where begun      POST /api/issues
 plans       the plans board: proposed and open, Done on request, a row opens the plan in its issue; there: fit, Accept plan, drafts, plan text as Markdown (ADR 0079)    POST /api/plans/approve, GET /api/drafts/:id, GET /api/drafts/:id/revisions/:rev
 repos       connected repos and how fresh each context graph source is, loose sessions; one repo: what it provides, its open pull requests and issues  (none)
-pulls       a repo's pull requests, a pull request's view, merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
-status      every open issue with its pull requests and the workflow step each is on, failed first; a view of its own (ADR 0091)  (none; asks pulls for the runs)
+pulls       a repo's pull requests, a pull request's view as a page of its own, merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
+status      every open issue with its pull requests and the workflow step each is on, failed first; a page of its own beside the map, a table across the window (ADR 0091, issue #378)  (none; asks pulls for the runs)
 room        a plan's room: messages, notices, agents called in; its voice channel behind the voice flag  GET /api/room, POST /api/room/messages, POST, DELETE /api/room/agents, POST /api/room/requests/:id, POST /api/room/voice/token, utterance, join-failed, GET /api/room/voice/speech/:id
 workspaces  which application the map shows: the workspace menu, with the map's commit  (none; map calls go under /api/t/{tenant}/w/{ws})
 tenants     which tenant the page shows (chosen in the account menu); a tenant's members: invite by GitHub login, roles, remove (ADR 0087, 0088)  GET, POST /api/t/{tenant}/members; PUT, DELETE /api/t/{tenant}/members/:github_id

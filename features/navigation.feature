@@ -40,8 +40,8 @@ Feature: Navigation
     Given the address of any view
     When a person opens it
     Then the panel shows that one view, with nothing stacked above it
-    And a page of its own (the settings, the workspaces, the members, the operator's) hides the map and keeps the top bar
-    And the top bar holds the brand, the workspace menu, the live dot and the account menu
+    And a page of its own (the settings, the workspaces, the members, the operator's, Status, a pull request) hides the map and keeps the top bar
+    And the top bar holds the brand, the workspace menu, the two places (Map and Status), the live dot and the account menu
     And the band above the map is one row: the lenses, the View menu and Edit map, with the key to the arrows one press away
 
   @navigation.link-opens-issue-section
