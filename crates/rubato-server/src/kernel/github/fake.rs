@@ -1,8 +1,8 @@
 //! In-memory GitHub for tests and for a server with no token. Records every call in order.
 
 use super::{
-    BranchHead, Comment, GitHubApi, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls, PullFull,
-    PullInfo, RepoAccess, ReviewInfo, Tarball,
+    BranchHead, Comment, GitHubApi, IssueFull, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls,
+    PullFull, PullInfo, RepoAccess, ReviewInfo, Tarball,
 };
 use anyhow::Result;
 use anyhow::anyhow;
@@ -29,6 +29,14 @@ pub struct FakeInner {
     /// Every tarball answers as larger than the caller's cap.
     pub tarball_too_large: bool,
     pub issues: HashMap<(String, u64), IssueInfo>,
+    /// Issues as read in full (ADR 0092), by (repo, number).
+    pub details: HashMap<(String, u64), IssueFull>,
+    /// The labels each repo has.
+    pub repo_labels: HashMap<String, Vec<rubato_protocol::IssueLabel>>,
+    /// Reading an issue in full fails with this text.
+    pub detail_error: Option<String>,
+    /// Reading an issue in full never answers, as a hung connection.
+    pub detail_hangs: bool,
     pub comments: HashMap<(String, u64), Vec<Comment>>,
     pub pulls: HashMap<(String, String), PullInfo>,
     pub checks: HashMap<String, ChecksStatus>,
@@ -269,6 +277,30 @@ impl GitHubApi for FakeGitHub {
         Ok(g.issues.get(&(repo.to_owned(), number)).cloned())
     }
 
+    async fn issue_detail(&self, repo: &str, number: u64) -> Result<Option<IssueFull>> {
+        let hangs = {
+            let mut g = self.inner.lock().unwrap();
+            g.calls.push(("issue_detail", format!("{repo}#{number}")));
+            if let Some(e) = &g.detail_error {
+                return Err(anyhow!("{e}"));
+            }
+            if !g.detail_hangs {
+                return Ok(g.details.get(&(repo.to_owned(), number)).cloned());
+            }
+            g.detail_hangs
+        };
+        if hangs {
+            std::future::pending::<()>().await;
+        }
+        Ok(None)
+    }
+
+    async fn repo_labels(&self, repo: &str) -> Result<Vec<rubato_protocol::IssueLabel>> {
+        let mut g = self.inner.lock().unwrap();
+        g.calls.push(("repo_labels", repo.to_owned()));
+        Ok(g.repo_labels.get(repo).cloned().unwrap_or_default())
+    }
+
     async fn issue_comments(&self, repo: &str, number: u64) -> Result<Vec<Comment>> {
         let mut g = self.inner.lock().unwrap();
         g.calls.push(("issue_comments", format!("{repo}#{number}")));
@@ -410,6 +442,7 @@ impl GitHubApi for FakeGitHub {
             .cloned()
             .unwrap_or(RepoAccess {
                 push: true,
+                triage: true,
                 methods: vec![MergeMethod::Merge, MergeMethod::Squash, MergeMethod::Rebase],
             }))
     }

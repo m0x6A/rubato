@@ -6,9 +6,10 @@
 
 use crate::kernel::state::App;
 use crate::{
-    admin, approve, auth, companion_link, import, launch, layout, map, map_draft, new_issue,
-    overview, pairing, pins, plan_drafts, pulls, queue, rooms, session_log, session_messages,
-    telemetry_relay, tenants, traffic, voice, web_link, webhooks, workspace_settings,
+    admin, approve, auth, companion_link, import, issues, launch, layout, map, map_draft,
+    new_issue, overview, pairing, pins, plan_drafts, pulls, queue, rooms, session_log,
+    session_messages, telemetry_relay, tenants, traffic, voice, web_link, webhooks,
+    workspace_settings,
 };
 use axum::Router;
 use axum::http::{Method, StatusCode, Uri};
@@ -16,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post, put};
 use rubato_protocol::approve::routes as approve_routes;
 use rubato_protocol::auth::routes as auth_routes;
+use rubato_protocol::issue_change::routes as issue_change_routes;
 use rubato_protocol::issue_new::routes as issue_routes;
 use rubato_protocol::launch::routes as launch_routes;
 use rubato_protocol::layout::routes as layout_routes;
@@ -137,6 +139,10 @@ fn tenant_routes() -> Vec<TenantRoute> {
         ws(
             issue_routes::ISSUES,
             vec![(M::POST, post(new_issue::create))],
+        ),
+        ws(
+            issue_change_routes::ISSUE,
+            vec![(M::GET, get(issues::issue_view))],
         ),
         ws(
             approve_routes::PLAN_APPROVE,
@@ -656,6 +662,13 @@ mod tests {
             (Method::DELETE, layout_routes::LAYOUT.into()),
             (Method::DELETE, layout_routes::LAYOUT_GROUPED.into()),
             (Method::POST, pull_routes::PULLS_MERGE.into()),
+            (
+                Method::GET,
+                issue_change_routes::ISSUE
+                    .replace("{owner}", "m0x6A")
+                    .replace("{repo}", "rubato")
+                    .replace("{number}", "1"),
+            ),
             (
                 Method::GET,
                 pull_routes::PULL

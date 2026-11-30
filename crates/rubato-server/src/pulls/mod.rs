@@ -20,4 +20,4 @@ mod view;
 pub use merge::merge;
 pub use reconcile::{OPENING_LIMIT_SECS, reconcile};
 pub use runs::pull_runs;
-pub use view::pull_view;
+pub use view::{known_repo, pull_view};

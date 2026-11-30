@@ -33,6 +33,7 @@ const SLICES: &[&str] = &[
     "map",
     "map_draft",
     "new_issue",
+    "issues",
     "plans",
     "plan_drafts",
     "approve",

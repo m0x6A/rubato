@@ -685,6 +685,9 @@ fn fixture(method: &Method, template: &str) -> Option<(String, Case)> {
         ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}/runs") => {
             ("/w/{ws}/pulls/bcorp/web/1/runs".into(), Foreign(None))
         }
+        ("GET", "/w/{ws}/issues/{owner}/{repo}/{number}") => {
+            ("/w/{ws}/issues/bcorp/web/1".into(), Foreign(None))
+        }
         ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}") => {
             ("/w/{ws}/pulls/bcorp/web/1".into(), Foreign(None))
         }

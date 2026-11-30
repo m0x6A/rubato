@@ -1,0 +1,105 @@
+import { Suspense, lazy, useEffect, useState } from "react";
+import type { IssueDetail, IssueLabel, IssueRef } from "../../protocol.ts";
+import { issueKey, relative } from "../../shared/format.ts";
+import { issuesApi, refusalOf } from "./api.ts";
+
+const Markdown = lazy(() => import("../../shared/Markdown.tsx"));
+
+/** A label as GitHub names it; its colour, when GitHub gave one, as a dot beside the name. */
+export function Label({ label }: { label: IssueLabel }) {
+  return (
+    <span className="badge issue-label">
+      {label.color && <span className="label-dot" aria-hidden="true" style={{ background: `#${label.color}` }} />}
+      {label.name}
+    </span>
+  );
+}
+
+/**
+ * An issue's description (issue #384, ADR 0092): read from GitHub when this part is first shown
+ * and again when `refreshKey` changes, never before, so opening an issue costs no read. The
+ * description is rendered as Markdown under the rules of plan text (ADR 0079): its HTML shows as
+ * text. Comments stay on GitHub, behind the link.
+ */
+export function IssueDescription({ issue, active, refreshKey }: { issue: IssueRef; active: boolean; refreshKey?: string | undefined }) {
+  const [detail, setDetail] = useState<IssueDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  // Once shown, it keeps reading on a change: the part stays mounted while another shows.
+  const [opened, setOpened] = useState(active);
+  useEffect(() => {
+    if (active) {
+      setOpened(true);
+    }
+  }, [active]);
+  const key = issueKey(issue);
+
+  useEffect(() => {
+    if (!opened) {
+      return;
+    }
+    let live = true;
+    setError(null);
+    issuesApi.view(issue).then(
+      (d) => live && setDetail(d),
+      (e: unknown) => live && setError(refusalOf(e).text),
+    );
+    return () => {
+      live = false;
+    };
+    // `key` stands for the issue.
+  }, [key, opened, refreshKey, nonce]);
+
+  if (error && !detail) {
+    return (
+      <div data-testid="issue-description">
+        <p className="warn" role="alert">
+          Could not read {key}: {error}
+        </p>
+        <button type="button" onClick={() => setNonce((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!detail) {
+    return (
+      <div data-testid="issue-description" aria-busy="true">
+        <p className="muted">Reading {key} from GitHub…</p>
+      </div>
+    );
+  }
+  const d = detail;
+  return (
+    <div data-testid="issue-description">
+      <p className="muted issue-facts">
+        <span className={d.state === "open" ? "badge in" : "badge ended"} data-testid="issue-github-state">
+          {d.state === "open" ? "open" : d.state_reason === "not_planned" ? "closed · not planned" : "closed"}
+        </span>{" "}
+        {d.author && <>{d.author} · </>}changed {relative(d.updated_at)} ·{" "}
+        <a href={d.url} target="_blank" rel="noreferrer">
+          comments on GitHub<span aria-hidden="true"> ↗</span>
+        </a>
+      </p>
+      {(d.labels ?? []).length > 0 && (
+        <p className="labels" data-testid="issue-labels">
+          {(d.labels ?? []).map((l) => (
+            <Label key={l.name} label={l} />
+          ))}
+        </p>
+      )}
+      {d.body?.trim() ? (
+        <div className="pull-body" data-testid="issue-body">
+          {/* As written while the renderer loads. */}
+          <Suspense fallback={<p style={{ whiteSpace: "pre-wrap" }}>{d.body}</p>}>
+            <Markdown text={d.body} />
+          </Suspense>
+        </div>
+      ) : (
+        <p className="muted" data-testid="issue-no-body">
+          No description.
+        </p>
+      )}
+    </div>
+  );
+}

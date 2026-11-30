@@ -10,6 +10,7 @@ import { isFinished } from "../../shared/finished.ts";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
 import { isRetired } from "../../shared/map.ts";
 import type { IssueSection } from "../../shared/route.ts";
+import { IssueDescription } from "./IssueDescription.tsx";
 import { nextAction } from "./next.ts";
 import { ownConnectedCompanions } from "./own.ts";
 import { PlanSignals } from "./PlanSignals.tsx";
@@ -46,6 +47,7 @@ interface Props {
 
 const SECTIONS: { id: IssueSection; label: string }[] = [
   { id: "overview", label: "Overview" },
+  { id: "description", label: "Description" },
   { id: "plan", label: "Plan" },
   { id: "room", label: "Room" },
   { id: "sessions", label: "Sessions" },
@@ -54,7 +56,8 @@ const SECTIONS: { id: IssueSection; label: string }[] = [
 
 /**
  * One issue (issue #357): a header that says where it stands and offers the one next step, then
- * its parts, one at a time: Overview, Plan, Room, Sessions. The parts not showing stay mounted, so
+ * its parts, one at a time: Overview, Description (read from GitHub when first shown, issue #384),
+ * Plan, Room, Sessions. The parts not showing stay mounted, so
  * what a person typed in the room or to a session is there when they come back, and a voice
  * channel they joined stays joined until the issue closes. Pull request leads to the pull
  * request's page (issue #382), where it is read from GitHub (ADR 0034).
@@ -242,6 +245,11 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
             </ul>
           </>
         )}
+      </div>
+
+      <div className="issue-section" data-section="description" hidden={at !== "description"}>
+        {/* Read again when GitHub's side of the issue changed: its state or its title. */}
+        <IssueDescription issue={selected.issue} active={at === "description"} refreshKey={`${selected.closed ? "closed" : "open"}:${selected.title ?? ""}`} />
       </div>
 
       <div className="issue-section" data-section="plan" hidden={at !== "plan"}>

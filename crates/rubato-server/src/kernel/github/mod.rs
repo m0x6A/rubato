@@ -10,7 +10,7 @@ mod local;
 pub use api::excerpt_name;
 pub use api::{
     ActionsPage, AppInstallation, BODY_EXCERPT_BYTES, BranchHead, Comment, FILES_PER_PAGE,
-    GitHubApi, ISSUES_PER_PAGE, IssueInfo, JobInfo, MergeError, NOT_ACCESSIBLE, Octo,
+    GitHubApi, ISSUES_PER_PAGE, IssueFull, IssueInfo, JobInfo, MergeError, NOT_ACCESSIBLE, Octo,
     OpenIssueInfo, OpenIssues, OpenPulls, PULLS_PER_PAGE, PostError, PostedComment, PullFull,
     PullInfo, READ_TIMEOUT, RepoAccess, ReviewInfo, RunInfo, RunsError, StepInfo, Tarball,
     USER_WRITE_TIMEOUT, issues_from_page, summarize_check_runs,

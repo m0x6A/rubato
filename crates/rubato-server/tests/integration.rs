@@ -7544,6 +7544,7 @@ async fn merge_is_refused_and_sends_nothing_unless_it_should() {
             ("m0x6A".into(), "m0x6A/rubato".into()),
             RepoAccess {
                 push: false,
+                triage: false,
                 methods: vec![rubato_protocol::MergeMethod::Squash],
             },
         );
@@ -7557,6 +7558,7 @@ async fn merge_is_refused_and_sends_nothing_unless_it_should() {
             ("m0x6A".into(), "m0x6A/rubato".into()),
             RepoAccess {
                 push: true,
+                triage: true,
                 methods: vec![rubato_protocol::MergeMethod::Merge],
             },
         );

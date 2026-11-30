@@ -14,6 +14,7 @@ pub mod handoff;
 pub mod hook;
 pub mod ids;
 pub mod issue_body;
+pub mod issue_change;
 pub mod issue_new;
 pub mod launch;
 pub mod layout;
@@ -68,6 +69,10 @@ pub use hook::{HookEvent, HookEventKind};
 pub use ids::{IssueRef, MapRef, ParseIssueRefError, is_branch_slug};
 pub use issue_body::{
     MapPlacement, PinSuggestion, map_line, map_line_in, parse_map_line, parse_map_placement,
+};
+pub use issue_change::{
+    ChangeOffer, CommentState, IssueChange, IssueChangeResponse, IssueComment,
+    IssueCommentResponse, IssueDetail, IssueLabel, IssueState, StateAsk,
 };
 pub use issue_new::{
     CreationState, NewIssueRequest, NewIssueResponse, parse_request_line, render_issue,

@@ -17,6 +17,7 @@ const EVERY: Route[] = [
   { view: "draft", sel: null },
   { view: "draft", sel: PART },
   { view: "issue", issue: ISSUE, section: "overview", from: null, sel: null },
+  { view: "issue", issue: ISSUE, section: "description", from: null, sel: null },
   { view: "issue", issue: ISSUE, section: "plan", from: null, sel: SEAM },
   { view: "issue", issue: ISSUE, section: "room", from: null, sel: null },
   { view: "issue", issue: ISSUE, section: "sessions", from: null, sel: null },

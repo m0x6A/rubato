@@ -48,7 +48,7 @@ under one 10 s deadline, so a slow GitHub ends as `github_failed` and not as the
 bare 504. A label's colour is used only when it is six hex digits. The body is untrusted Markdown and is rendered by
 `shared/Markdown.tsx` under ADR 0079's rules, as a pull request's description is.
 
-No cache in the first cut: the read happens when a person opens the Issue part, two installation
+No cache in the first cut: the read happens when a person opens the Description part, two installation
 calls and one person call. If it shows on the rate limit, the pull request view's short cache is
 the pattern to copy.
 
@@ -170,7 +170,7 @@ relies on it.
 
 Follows `.claude/skills/rubato-ux`. Who: a team member triaging. Job: read, then keep, close or fix.
 
-- **Issue part** (a new part of an issue, first in the row of parts after Overview): description as
+- **Description part** (a new part of an issue, after Overview): description as
   Markdown, labels, author, when it last changed. States: reading (`aria-busy`), failed with Try
   again, no description ("No description."). Below, folded: *Comment as yourself*.
 - **The header's menu** `Issue ▾` (the shared `Menu`), beside the one next step and never a second
@@ -178,7 +178,7 @@ Follows `.claude/skills/rubato-ux`. Who: a team member triaging. Job: read, then
   that the person may not use are disabled and the reason shows once under the menu.
 - **Remove…** asks inline with the shared `Confirm`: "Closes it on GitHub as not planned and
   unpins it here. Reopen brings it back." — `Remove #384` / `Keep it`.
-- **Edit…** opens the Issue part as a form: title, description, labels as checkboxes from the
+- **Edit…** opens the Description part as a form: title, description, labels as checkboxes from the
   repo's labels; Save, Cancel. `changed_since` says "Someone changed it since you looked." with
   Look again, which reads the issue and keeps the person's text beside it.
 - **Not pinned rows** get the same menu with Close and Remove…: that list is where triage happens.

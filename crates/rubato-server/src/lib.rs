@@ -18,6 +18,7 @@ pub mod context_graph;
 pub mod fleet;
 pub mod github_poll;
 pub mod import;
+pub mod issues;
 pub mod launch;
 pub mod layout;
 pub mod map;

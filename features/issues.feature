@@ -46,6 +46,14 @@ Feature: Issues
   Scenario: An issue's parts show one at a time
     Given an issue with a plan and a session
     When a person opens it
-    Then they see its overview, and can choose its plan, its room, its sessions, and its pull request when it has one
+    Then they see its overview, and can choose its description, its plan, its room, its sessions, and its pull request when it has one
     And its pull request opens on the pull request's own page
     And what they typed in one part is still there when they come back to it
+
+  @issues.read-description
+  Scenario: An issue's description reads in Rubato
+    Given a tracked issue whose description on GitHub is Markdown
+    When a person opens the issue's description
+    Then it is read from GitHub then, and shows rendered, with the issue's labels, author and state
+    And HTML in it shows as text
+    And its comments are a link to GitHub

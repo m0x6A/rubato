@@ -69,6 +69,20 @@ pub struct IssueInfo {
     pub url: String,
 }
 
+/// An issue read in full, for its view in Rubato (ADR 0092). Read on demand; never stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueFull {
+    pub title: String,
+    pub body: String,
+    /// `open` or `closed`.
+    pub state: String,
+    pub state_reason: Option<String>,
+    pub labels: Vec<rubato_protocol::IssueLabel>,
+    pub author: String,
+    pub url: String,
+    pub updated_at: DateTime<Utc>,
+}
+
 /// One open issue from a repo listing.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize)]
 pub struct OpenIssueInfo {
@@ -201,6 +215,8 @@ pub struct ReviewInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoAccess {
     pub push: bool,
+    /// May close, reopen and label issues without push (GitHub's Triage role, ADR 0092).
+    pub triage: bool,
     /// The merge methods the repo allows, in the order merge, squash, rebase.
     pub methods: Vec<rubato_protocol::pulls::MergeMethod>,
 }
@@ -398,6 +414,18 @@ pub trait GitHubApi: Send + Sync {
     async fn open_pulls(&self, repo: &str) -> Result<OpenPulls>;
     async fn issue(&self, repo: &str, number: u64) -> Result<Option<IssueInfo>>;
     async fn issue_comments(&self, repo: &str, number: u64) -> Result<Vec<Comment>>;
+    /// An issue in full, for its view (ADR 0092). `None` when GitHub has no such issue (404,
+    /// 410) and when the number is a pull request.
+    async fn issue_detail(&self, _repo: &str, _number: u64) -> Result<Option<IssueFull>> {
+        Err(anyhow::anyhow!(
+            "this GitHub connection cannot read an issue in full"
+        ))
+    }
+    /// The labels the repository has: one page of
+    /// [`rubato_protocol::issue_change::REPO_LABELS_PER_PAGE`] (ADR 0092).
+    async fn repo_labels(&self, _repo: &str) -> Result<Vec<rubato_protocol::IssueLabel>> {
+        Ok(vec![])
+    }
     /// The newest PR whose head is `branch`.
     async fn pull_for_branch(&self, repo: &str, branch: &str) -> Result<Option<PullInfo>>;
     async fn checks(&self, repo: &str, sha: &str) -> Result<ChecksStatus>;
@@ -742,6 +770,47 @@ pub fn check_runs_from_page(v: &serde_json::Value) -> Vec<rubato_protocol::pulls
 }
 
 /// From `GET /repos/{o}/{r}` as the person: `permissions.push` and `allow_*_merge`.
+/// `{name, color}` objects of an issue or of `GET /repos/{repo}/labels`.
+pub fn labels_from_json(v: Option<&serde_json::Value>) -> Vec<rubato_protocol::IssueLabel> {
+    v.and_then(|l| l.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|x| {
+            Some(rubato_protocol::IssueLabel::new(
+                x.get("name")?.as_str()?,
+                x.get("color").and_then(|c| c.as_str()),
+            ))
+        })
+        .collect()
+}
+
+/// From `GET /repos/{repo}/issues/{n}` (and the answer to its `PATCH`): the issue, or `None`
+/// for a pull request, which that route answers too.
+pub fn issue_from_json(v: &serde_json::Value) -> Option<IssueFull> {
+    if v.get("pull_request").is_some_and(|p| !p.is_null()) {
+        return None;
+    }
+    Some(IssueFull {
+        title: text_of(v, "title")?,
+        body: text_of(v, "body").unwrap_or_default(),
+        state: text_of(v, "state")?,
+        state_reason: text_of(v, "state_reason"),
+        labels: labels_from_json(v.get("labels")),
+        author: v
+            .pointer("/user/login")
+            .and_then(|a| a.as_str())
+            .unwrap_or_default()
+            .to_owned(),
+        url: text_of(v, "html_url")?,
+        updated_at: v
+            .get("updated_at")
+            .and_then(|t| t.as_str())
+            .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+            .map(|t| t.with_timezone(&Utc))?,
+    })
+}
+
 pub fn access_from_repo(v: &serde_json::Value) -> RepoAccess {
     use rubato_protocol::pulls::MergeMethod;
     let on = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
@@ -756,6 +825,7 @@ pub fn access_from_repo(v: &serde_json::Value) -> RepoAccess {
     .collect();
     RepoAccess {
         push: v.pointer("/permissions/push").and_then(|p| p.as_bool()) == Some(true),
+        triage: v.pointer("/permissions/triage").and_then(|p| p.as_bool()) == Some(true),
         methods,
     }
 }
@@ -1285,6 +1355,36 @@ impl GitHubApi for Octo {
                 run.get("conclusion").and_then(|s| s.as_str()),
             )
         })))
+    }
+
+    #[tracing::instrument(name = GITHUB_CALL, skip(self), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "issue_detail"))]
+    async fn issue_detail(&self, repo: &str, number: u64) -> Result<Option<IssueFull>> {
+        count_call("issue_detail", 1);
+        let (o, r) = split_repo(repo)?;
+        let route = format!("/repos/{o}/{r}/issues/{number}");
+        match self
+            .client
+            .get::<serde_json::Value, _, ()>(route, None::<&()>)
+            .await
+        {
+            Ok(v) => Ok(issue_from_json(&v)),
+            Err(octocrab::Error::GitHub { source, .. })
+                if matches!(source.status_code.as_u16(), 404 | 410) =>
+            {
+                Ok(None)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    #[tracing::instrument(name = GITHUB_CALL, skip(self), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "repo_labels"))]
+    async fn repo_labels(&self, repo: &str) -> Result<Vec<rubato_protocol::IssueLabel>> {
+        count_call("repo_labels", 1);
+        let (o, r) = split_repo(repo)?;
+        let per_page = rubato_protocol::issue_change::REPO_LABELS_PER_PAGE;
+        let route = format!("/repos/{o}/{r}/labels?per_page={per_page}");
+        let v: serde_json::Value = self.client.get(route, None::<&()>).await?;
+        Ok(labels_from_json(Some(&v)))
     }
 
     #[tracing::instrument(name = GITHUB_CALL, skip(self), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "pull"))]
@@ -2097,6 +2197,44 @@ mod tests {
     }
 
     /// The shapes GitHub answers, as in its REST docs: a fork's head repo differs from the
+    /// An issue as GitHub answers it: labels with colours, a null body, a state reason; the same
+    /// route answers a pull request, which is no issue.
+    #[test]
+    fn an_issue_in_full_parses() {
+        use serde_json::json;
+        let issue = json!({"number": 7, "title": "T", "body": "## Summary\ntext", "state": "closed",
+          "state_reason": "not_planned", "html_url": "https://github.com/o/r/issues/7",
+          "user": {"login": "ann"}, "updated_at": "2026-11-30T10:00:00Z",
+          "labels": [{"name": "bug", "color": "D73A4A"}, {"name": "odd", "color": "x;y"}]});
+        let i = issue_from_json(&issue).unwrap();
+        assert_eq!(
+            (i.title.as_str(), i.state.as_str(), i.author.as_str()),
+            ("T", "closed", "ann")
+        );
+        assert_eq!(i.state_reason.as_deref(), Some("not_planned"));
+        assert_eq!(i.body, "## Summary\ntext");
+        assert_eq!(i.labels[0].color.as_deref(), Some("d73a4a"));
+        assert_eq!(
+            (i.labels[1].name.as_str(), i.labels[1].color.as_deref()),
+            ("odd", None)
+        );
+        assert_eq!(i.updated_at.to_rfc3339(), "2026-11-30T10:00:00+00:00");
+        let mut no_body = issue.clone();
+        no_body["body"] = serde_json::Value::Null;
+        no_body["state_reason"] = serde_json::Value::Null;
+        let i = issue_from_json(&no_body).unwrap();
+        assert_eq!((i.body.as_str(), i.state_reason), ("", None));
+        let mut pull = issue.clone();
+        pull["pull_request"] = json!({"url": "x"});
+        assert_eq!(issue_from_json(&pull), None);
+        let labels = labels_from_json(Some(
+            &json!([{"name": "a", "color": "ffffff"}, {"color": "000000"}]),
+        ));
+        assert_eq!(labels.len(), 1);
+        let access = access_from_repo(&json!({"permissions": {"push": false, "triage": true}}));
+        assert!(access.triage && !access.push);
+    }
+
     /// base, a deleted head repo is null, pending reviews have no `submitted_at`.
     #[test]
     fn pull_detail_pages_parse() {

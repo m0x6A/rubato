@@ -1003,6 +1003,9 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 .page[data-view="pull"] > *, .page[data-view="issue"] > * { max-width: 1040px; }
 .pull-body { margin: 12px 0; padding: 4px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .pull-body .md-body { max-width: none; padding: 4px 0; }
+/* An issue's description (issue #384): GitHub's facts on one line, its labels, then the text. */
+.issue-facts { margin: 0 0 8px; }
+.issue-label .label-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
 .page .pull-view > h3 { margin: 4px 0 8px; font-family: var(--font-ui); font-size: 20px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: -0.01em; color: var(--ink); }
 /* The agent's design review as a page (issue #380): a document, wider than the panel ever was. */
 .page[data-view="review"] > * { max-width: 960px; }

@@ -4,8 +4,8 @@
 //! not exist here.
 
 use super::{
-    BranchHead, Comment, GitHubApi, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls, PullFull,
-    PullInfo, RepoAccess,
+    BranchHead, Comment, GitHubApi, IssueFull, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls,
+    PullFull, PullInfo, RepoAccess,
 };
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
@@ -505,12 +505,65 @@ impl GitHubApi for LocalGit {
         self.path(repo)?;
         Ok(RepoAccess {
             push: true,
+            triage: true,
             methods: vec![MergeMethod::Merge, MergeMethod::Squash, MergeMethod::Rebase],
         })
     }
 
     async fn issue(&self, repo: &str, number: u64) -> Result<Option<IssueInfo>> {
         Ok(self.closed.get(&(repo.to_owned(), number)).cloned())
+    }
+
+    /// An open issue with what the listing holds; a closed one with its title only.
+    async fn issue_detail(&self, repo: &str, number: u64) -> Result<Option<IssueFull>> {
+        let open = self.open.lock().unwrap();
+        if let Some(i) = open
+            .get(repo)
+            .and_then(|l| l.iter().find(|i| i.number == number))
+        {
+            return Ok(Some(IssueFull {
+                title: i.title.clone(),
+                body: i.body.clone(),
+                state: "open".into(),
+                state_reason: None,
+                labels: i
+                    .labels
+                    .iter()
+                    .map(|l| rubato_protocol::IssueLabel::new(l.as_str(), None))
+                    .collect(),
+                author: i.author.clone(),
+                url: i.url.clone(),
+                updated_at: i.updated_at,
+            }));
+        }
+        Ok(self
+            .closed
+            .get(&(repo.to_owned(), number))
+            .map(|i| IssueFull {
+                title: i.title.clone(),
+                body: String::new(),
+                state: i.state.clone(),
+                state_reason: None,
+                labels: vec![],
+                author: String::new(),
+                url: i.url.clone(),
+                updated_at: chrono::DateTime::UNIX_EPOCH,
+            }))
+    }
+
+    /// Every label an open issue of the repo carries.
+    async fn repo_labels(&self, repo: &str) -> Result<Vec<rubato_protocol::IssueLabel>> {
+        let open = self.open.lock().unwrap();
+        let names: std::collections::BTreeSet<&str> = open
+            .get(repo)
+            .into_iter()
+            .flatten()
+            .flat_map(|i| i.labels.iter().map(String::as_str))
+            .collect();
+        Ok(names
+            .into_iter()
+            .map(|n| rubato_protocol::IssueLabel::new(n, None))
+            .collect())
     }
 
     async fn issue_comments(&self, _repo: &str, _number: u64) -> Result<Vec<Comment>> {
