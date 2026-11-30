@@ -25,6 +25,18 @@ pub struct IssuePath {
     pub(super) number: u64,
 }
 
+impl IssuePath {
+    #[cfg(test)]
+    pub(super) fn of(repo: &str, number: u64) -> Self {
+        let (owner, name) = repo.split_once('/').expect("owner/name");
+        Self {
+            owner: owner.into(),
+            repo: name.into(),
+            number,
+        }
+    }
+}
+
 fn count(outcome: &'static str) {
     use opentelemetry::KeyValue;
     use std::sync::OnceLock;
@@ -68,11 +80,9 @@ pub async fn issue_view(
         Err(e) => return Err(failed(e)),
     };
     let issue = IssueRef::new(repo.clone(), p.number);
-    let pinned = pins::list(&app.db, ws.key())
+    let pinned = pins::pinned_in_tenant(&app.db, t, &issue)
         .await
-        .map_err(failed)?
-        .iter()
-        .any(|pin| pin.issue == issue);
+        .map_err(failed)?;
     count("fetched");
     Ok(Json(read.detail(&repo, p.number, pinned)))
 }

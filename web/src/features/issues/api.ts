@@ -1,4 +1,4 @@
-import type { IssueDetail, IssueRef } from "../../protocol.ts";
+import type { IssueChange, IssueChangeResponse, IssueDetail, IssueRef } from "../../protocol.ts";
 import { ApiError, failureText, request } from "../../shared/api.ts";
 import { scoped } from "../../shared/workspace.ts";
 
@@ -7,6 +7,8 @@ const path = (i: IssueRef) => scoped(`/api/issues/${i.repo.split("/").map(encode
 /** An issue read from GitHub when someone opens it (ADR 0092), map-scoped. */
 export const issuesApi = {
   view: (issue: IssueRef) => request<IssueDetail>("GET", path(issue)),
+  /** Change it as yourself: close, reopen, remove. The answer is the issue as GitHub left it. */
+  change: (issue: IssueRef, change: IssueChange) => request<IssueChangeResponse>("PATCH", path(issue), change),
 };
 
 /** Why an issue could not be read, or why a change to it is off or was refused, in words. */

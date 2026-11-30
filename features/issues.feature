@@ -57,3 +57,38 @@ Feature: Issues
     Then it is read from GitHub then, and shows rendered, with the issue's labels, author and state
     And HTML in it shows as text
     And its comments are a link to GitHub
+
+  @issues.close-as-yourself
+  Scenario: A person closes an issue from Rubato, as themselves
+    Given an open tracked issue the person may close on GitHub
+    When they choose Close issue in the issue's menu
+    Then the issue is closed on GitHub as done, by that person
+    And Rubato says so at once, and the issue leaves the Open list when GitHub is next read
+
+  @issues.reopen
+  Scenario: A closed issue is reopened from Rubato
+    Given an issue closed on GitHub
+    When a person chooses Reopen issue in the issue's menu
+    Then the issue is open on GitHub again, and back among the open issues
+
+  @issues.remove-is-close-not-planned
+  Scenario: Removing an issue closes it as not planned and unpins it
+    Given an open issue pinned to the map
+    When a person chooses Remove… in the issue's menu
+    Then Rubato asks first, and says what removing means
+    When they confirm
+    Then the issue is closed on GitHub as not planned, and nothing is deleted there
+    And its pins are gone from every workspace of the tenant, and it is in neither Open nor Not pinned
+    And another person's queue entry for it is still theirs
+
+  @issues.close-from-not-pinned
+  Scenario: An issue nobody pinned is closed from the Not pinned list
+    Given an open issue nobody pinned
+    When a person chooses Close on its row, as done or as not planned
+    Then the issue is closed on GitHub and leaves the list
+
+  @issues.change-refused-says-why
+  Scenario: A change that is refused says why
+    Given a person who may not change an issue, or a GitHub that refuses
+    When they try to close it
+    Then nothing changes in Rubato, and the reason is said where they acted

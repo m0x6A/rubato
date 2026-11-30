@@ -688,6 +688,12 @@ fn fixture(method: &Method, template: &str) -> Option<(String, Case)> {
         ("GET", "/w/{ws}/issues/{owner}/{repo}/{number}") => {
             ("/w/{ws}/issues/bcorp/web/1".into(), Foreign(None))
         }
+        ("PATCH", "/w/{ws}/issues/{owner}/{repo}/{number}") => (
+            "/w/{ws}/issues/bcorp/web/1".into(),
+            Foreign(Some(
+                serde_json::json!({"base_updated_at": "2026-11-30T10:00:00Z", "state": "completed"}),
+            )),
+        ),
         ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}") => {
             ("/w/{ws}/pulls/bcorp/web/1".into(), Foreign(None))
         }

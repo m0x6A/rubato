@@ -5,11 +5,12 @@ import { AgentLineView, agentLineFor } from "../companions/index.ts";
 import { PinMenu } from "../pins/index.ts";
 import { DraftSection, PlanFileNote, WhereItFits } from "../plans/index.ts";
 import { RoomSection, type VoiceHeld, roomFor, roomLimit } from "../room/index.ts";
-import type { IssueRef, IssueSummary, MapRef, Me, Overview, PinRequest } from "../../protocol.ts";
+import type { IssueDetail, IssueRef, IssueSummary, MapRef, Me, Overview, PinRequest } from "../../protocol.ts";
 import { isFinished } from "../../shared/finished.ts";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
 import { isRetired } from "../../shared/map.ts";
 import type { IssueSection } from "../../shared/route.ts";
+import { IssueActions } from "./IssueActions.tsx";
 import { IssueDescription } from "./IssueDescription.tsx";
 import { nextAction } from "./next.ts";
 import { ownConnectedCompanions } from "./own.ts";
@@ -75,6 +76,21 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
   }, [key]);
   // The room's voice channel, when this person is in it: said in the header on every section.
   const [voice, setVoice] = useState<VoiceHeld | null>(null);
+
+  // The issue as GitHub last answered it here: read with the description, or left by an action.
+  const [detail, setDetail] = useState<IssueDetail | null>(null);
+  // What an action here did to its state, until the overview says the same.
+  const [acted, setActed] = useState<boolean | null>(null);
+  useEffect(() => {
+    setDetail(null);
+    setActed(null);
+  }, [key]);
+  const closedInOverview = Boolean(selected.closed);
+  useEffect(() => {
+    if (acted === closedInOverview) {
+      setActed(null);
+    }
+  }, [acted, closedInOverview]);
 
   const finished = isFinished(selected);
   const next = nextAction(selected, overview, me);
@@ -175,6 +191,25 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
             )}
           </div>
         )}
+        {/* What a person does to the issue itself, as themselves: one quiet menu, on every state. */}
+        <IssueActions
+          issue={selected.issue}
+          closed={acted ?? closedInOverview}
+          pinned={selected.pins.length > 0}
+          offer={detail?.offer}
+          baseUpdatedAt={detail?.updated_at}
+          onChanged={(r, did) => {
+            setDetail(r.detail);
+            setActed(r.detail.state === "closed");
+            if (did === "remove" && !r.still_pinned) {
+              // Its pins are gone, so it may be in no list: back to where the person came from.
+              onNotice?.(`${key} removed: closed as not planned on GitHub, unpinned here.`);
+              onClose();
+            } else {
+              onNotice?.(`${key} ${did === "reopen" ? "reopened" : "closed"} on GitHub.`);
+            }
+          }}
+        />
         {voice && (
           <p className="in-voice" data-testid="in-voice">
             <span className="dot live" aria-hidden="true" /> In voice{voice.via ? ` · speech via ${voice.via}` : ""}{" "}
@@ -249,7 +284,7 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
 
       <div className="issue-section" data-section="description" hidden={at !== "description"}>
         {/* Read again when GitHub's side of the issue changed: its state or its title. */}
-        <IssueDescription issue={selected.issue} active={at === "description"} refreshKey={`${selected.closed ? "closed" : "open"}:${selected.title ?? ""}`} />
+        <IssueDescription issue={selected.issue} active={at === "description"} refreshKey={`${selected.closed ? "closed" : "open"}:${selected.title ?? ""}`} fresh={detail} onRead={setDetail} />
       </div>
 
       <div className="issue-section" data-section="plan" hidden={at !== "plan"}>

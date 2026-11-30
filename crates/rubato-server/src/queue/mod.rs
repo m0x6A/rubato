@@ -7,5 +7,6 @@ mod store;
 
 pub use handlers::{add, record_depth, remove, reorder};
 pub use store::{
-    all, drop_companions, drop_companions_in, drop_repos, launch_not_started, launch_started,
+    all, drop_companions, drop_companions_in, drop_own, drop_repos, launch_not_started,
+    launch_started,
 };

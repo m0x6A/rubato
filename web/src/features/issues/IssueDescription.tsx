@@ -21,7 +21,21 @@ export function Label({ label }: { label: IssueLabel }) {
  * description is rendered as Markdown under the rules of plan text (ADR 0079): its HTML shows as
  * text. Comments stay on GitHub, behind the link.
  */
-export function IssueDescription({ issue, active, refreshKey }: { issue: IssueRef; active: boolean; refreshKey?: string | undefined }) {
+export function IssueDescription({
+  issue,
+  active,
+  refreshKey,
+  fresh,
+  onRead,
+}: {
+  issue: IssueRef;
+  active: boolean;
+  refreshKey?: string | undefined;
+  /** The issue as an action just left it: shown without another read. */
+  fresh?: IssueDetail | null | undefined;
+  /** Each time GitHub was read: the menu learns what the person may do. */
+  onRead?: ((detail: IssueDetail) => void) | undefined;
+}) {
   const [detail, setDetail] = useState<IssueDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -41,7 +55,12 @@ export function IssueDescription({ issue, active, refreshKey }: { issue: IssueRe
     let live = true;
     setError(null);
     issuesApi.view(issue).then(
-      (d) => live && setDetail(d),
+      (d) => {
+        if (live) {
+          setDetail(d);
+          onRead?.(d);
+        }
+      },
       (e: unknown) => live && setError(refusalOf(e).text),
     );
     return () => {
@@ -49,6 +68,13 @@ export function IssueDescription({ issue, active, refreshKey }: { issue: IssueRe
     };
     // `key` stands for the issue.
   }, [key, opened, refreshKey, nonce]);
+
+  useEffect(() => {
+    if (fresh) {
+      setDetail(fresh);
+      setError(null);
+    }
+  }, [fresh]);
 
   if (error && !detail) {
     return (

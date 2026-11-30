@@ -35,6 +35,10 @@ pub struct FakeInner {
     pub repo_labels: HashMap<String, Vec<rubato_protocol::IssueLabel>>,
     /// Reading an issue in full fails with this text.
     pub detail_error: Option<String>,
+    /// `update_issue_as` answers with this (status, message) and changes nothing.
+    pub update_refused: Option<(u16, String)>,
+    /// `update_issue_as` fails as a timeout does; `true` applies the change first.
+    pub update_times_out: Option<bool>,
     /// Reading an issue in full never answers, as a hung connection.
     pub detail_hangs: bool,
     pub comments: HashMap<(String, u64), Vec<Comment>>,
@@ -425,6 +429,106 @@ impl GitHubApi for FakeGitHub {
             items: g.run_jobs.get(&run).cloned().unwrap_or_default(),
             full: false,
         })
+    }
+
+    /// A token `tok-<login>` changes the issue as `<login>`: its detail, its place in the open
+    /// listing and what `issue` answers, as GitHub's three views of one issue.
+    async fn update_issue_as(
+        &self,
+        token: &str,
+        repo: &str,
+        number: u64,
+        update: &super::IssueUpdate,
+    ) -> std::result::Result<IssueFull, super::WriteError> {
+        use super::WriteError;
+        use rubato_protocol::StateAsk;
+        let mut g = self.inner.lock().unwrap();
+        let Some(login) = token.strip_prefix("tok-") else {
+            return Err(WriteError::Refused {
+                status: 401,
+                message: "Bad credentials".into(),
+            });
+        };
+        g.calls.push((
+            "update_issue_as",
+            format!("{login} {repo}#{number} {}", update.to_json()),
+        ));
+        if let Some((status, message)) = g.update_refused.clone() {
+            return Err(WriteError::Refused { status, message });
+        }
+        if g.update_times_out == Some(false) {
+            return Err(WriteError::Unknown("timed out".into()));
+        }
+        let key = (repo.to_owned(), number);
+        let known = g.repo_labels.get(repo).cloned().unwrap_or_default();
+        let Some(d) = g.details.get_mut(&key) else {
+            return Err(WriteError::Refused {
+                status: 404,
+                message: "Not Found".into(),
+            });
+        };
+        if let Some(t) = &update.title {
+            d.title = t.clone();
+        }
+        if let Some(b) = &update.body {
+            d.body = b.clone();
+        }
+        if let Some(l) = &update.labels {
+            d.labels = l
+                .iter()
+                .map(|n| {
+                    known
+                        .iter()
+                        .find(|k| &k.name == n)
+                        .cloned()
+                        .unwrap_or_else(|| rubato_protocol::IssueLabel::new(n.as_str(), None))
+                })
+                .collect();
+        }
+        match update.state {
+            None => {}
+            Some(StateAsk::Open) => {
+                d.state = "open".into();
+                d.state_reason = Some("reopened".into());
+            }
+            Some(StateAsk::Completed) => {
+                d.state = "closed".into();
+                d.state_reason = Some("completed".into());
+            }
+            Some(StateAsk::NotPlanned) => {
+                d.state = "closed".into();
+                d.state_reason = Some("not_planned".into());
+            }
+        }
+        d.updated_at += chrono::Duration::seconds(1);
+        let d = d.clone();
+        g.issues.insert(
+            key,
+            IssueInfo {
+                title: d.title.clone(),
+                state: d.state.clone(),
+                url: d.url.clone(),
+            },
+        );
+        let open = g.open.entry(repo.to_owned()).or_default();
+        open.retain(|i| i.number != number);
+        if d.state == "open" {
+            open.push(OpenIssueInfo {
+                number,
+                title: d.title.clone(),
+                url: d.url.clone(),
+                labels: d.labels.iter().map(|l| l.name.clone()).collect(),
+                updated_at: d.updated_at,
+                body: d.body.clone(),
+                author: d.author.clone(),
+                author_association: "MEMBER".into(),
+                author_is_bot: false,
+            });
+        }
+        if g.update_times_out == Some(true) {
+            return Err(WriteError::Unknown("timed out".into()));
+        }
+        Ok(d)
     }
 
     /// A token `tok-<login>` acts as `<login>`, as `comment_as` does.

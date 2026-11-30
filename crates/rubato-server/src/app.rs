@@ -14,7 +14,7 @@ use crate::{
 use axum::Router;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post, put};
+use axum::routing::{any, delete, get, patch, post, put};
 use rubato_protocol::approve::routes as approve_routes;
 use rubato_protocol::auth::routes as auth_routes;
 use rubato_protocol::issue_change::routes as issue_change_routes;
@@ -142,7 +142,10 @@ fn tenant_routes() -> Vec<TenantRoute> {
         ),
         ws(
             issue_change_routes::ISSUE,
-            vec![(M::GET, get(issues::issue_view))],
+            vec![
+                (M::GET, get(issues::issue_view)),
+                (M::PATCH, patch(issues::change)),
+            ],
         ),
         ws(
             approve_routes::PLAN_APPROVE,
@@ -664,6 +667,13 @@ mod tests {
             (Method::POST, pull_routes::PULLS_MERGE.into()),
             (
                 Method::GET,
+                issue_change_routes::ISSUE
+                    .replace("{owner}", "m0x6A")
+                    .replace("{repo}", "rubato")
+                    .replace("{number}", "1"),
+            ),
+            (
+                Method::PATCH,
                 issue_change_routes::ISSUE
                     .replace("{owner}", "m0x6A")
                     .replace("{repo}", "rubato")

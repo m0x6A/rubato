@@ -111,7 +111,7 @@ layout          where each part sits on the shared map, and in By repo  map_layo
 map             load and serve each workspace's map, the list    map_cache
 map_draft       the shared map draft and its pull request       map_draft_ops, map_proposal
 new_issue       create an issue as the App, pinned where begun  issue_creations
-issues          an issue read in full when someone opens it, with what that person may do to it (ADR 0092)  (none)
+issues          an issue read in full when someone opens it, with what that person may do to it; closed, reopened and removed as that person (ADR 0092)  (none)
 plans           plan files read at the issue branch head, kept  plans
 plan_drafts     plan drafts mirrored from worktrees, revisions  plan_drafts, plan_draft_revisions
 approve         approval in Rubato, its handoff and link comment  plan_approvals, rubato_approvals, plan_links
@@ -176,7 +176,7 @@ live        the overview and every event, over /ws/web?t=<tenant>  GET /api/over
 auth        who is logged in, the login page, the account menu, log out   GET /api/me, /auth/github/login, POST /auth/logout
 chat        talk to your own session, message states, the log, stop  GET, POST /api/launches/:id/messages, GET /api/launches/:id/log, POST /api/launches/:id/stop
 map         the system map: graph, shared layout over ELK, By repo grouping, MapView with its one-row band (lenses, View menu, Edit map, the key), scenario player, ghosts, the traffic line and the map-versus-territory view  PUT, DELETE /api/layout, DELETE /api/layout/grouped; POST, DELETE /api/traffic/dismissals
-issues      the issue list as three lists (Open by default, Not pinned, Done on request); an issue: its header with the one next step, and its parts one at a time (overview, description read from GitHub when shown, plan, room, sessions); its pull request leads to the pull request's page (issue #382)   GET /api/issues/:owner/:repo/:number
+issues      the issue list as three lists (Open by default, Not pinned, Done on request); an issue: its header with the one next step, and its parts one at a time (overview, description read from GitHub when shown, plan, room, sessions); its own menu: close, reopen, remove after asking, as yourself (ADR 0092), also on Not pinned rows; its pull request leads to the pull request's page (issue #382)   GET, PATCH /api/issues/:owner/:repo/:number
 companions  lanes (sessions, agent line, queue, headless badge), revoke after asking; pairing with a code, a view of its own  POST /api/pair/approve, DELETE /api/pairings/:id
 pins        the "Pin to…" menu, pin to a node or seam, unpin     POST, DELETE /api/pins
 queue       the "Queue on…" menu, queue on your own companion    POST, PUT, DELETE /api/queue

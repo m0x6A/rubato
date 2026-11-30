@@ -65,9 +65,15 @@ pub struct AppInstallation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueInfo {
     pub title: String,
+    /// `open`, `closed`, or [`ISSUE_GONE`].
     pub state: String,
     pub url: String,
 }
+
+/// The `state` of an issue GitHub says it does not have (404, or 410 for a deleted one): it was
+/// deleted or moved to another repository. Distinct from an answer of `None`, which is a
+/// connection that does not know (the local stand-in, which has no issues of its own).
+pub const ISSUE_GONE: &str = "gone";
 
 /// An issue read in full, for its view in Rubato (ADR 0092). Read on demand; never stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +87,59 @@ pub struct IssueFull {
     pub author: String,
     pub url: String,
     pub updated_at: DateTime<Utc>,
+}
+
+/// What a person changes on an issue (ADR 0092): every field a value, none a delta.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct IssueUpdate {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    /// The whole set of labels.
+    pub labels: Option<Vec<String>>,
+    pub state: Option<rubato_protocol::StateAsk>,
+}
+
+impl IssueUpdate {
+    /// The body of `PATCH /repos/{repo}/issues/{n}`.
+    pub fn to_json(&self) -> serde_json::Value {
+        use rubato_protocol::StateAsk;
+        let mut v = serde_json::Map::new();
+        if let Some(t) = &self.title {
+            v.insert("title".into(), t.clone().into());
+        }
+        if let Some(b) = &self.body {
+            v.insert("body".into(), b.clone().into());
+        }
+        if let Some(l) = &self.labels {
+            v.insert("labels".into(), l.clone().into());
+        }
+        match self.state {
+            None => {}
+            Some(StateAsk::Open) => {
+                v.insert("state".into(), "open".into());
+            }
+            Some(StateAsk::Completed) => {
+                v.insert("state".into(), "closed".into());
+                v.insert("state_reason".into(), "completed".into());
+            }
+            Some(StateAsk::NotPlanned) => {
+                v.insert("state".into(), "closed".into());
+                v.insert("state_reason".into(), "not_planned".into());
+            }
+        }
+        v.into()
+    }
+}
+
+/// How a change to an issue as the person failed (ADR 0092). `Refused` changed nothing: GitHub
+/// answered 403, 404, 410, 422. `Unknown` may have gone through; sending the same values again
+/// is harmless, so the person may.
+#[derive(Debug, thiserror::Error)]
+pub enum WriteError {
+    #[error("GitHub refused the change ({status}): {message}")]
+    Refused { status: u16, message: String },
+    #[error("the change may have gone through: {0}")]
+    Unknown(String),
 }
 
 /// One open issue from a repo listing.
@@ -508,6 +567,21 @@ pub trait GitHubApi: Send + Sync {
         Err(MergeError::Refused {
             status: 501,
             message: "this GitHub connection cannot merge".into(),
+        })
+    }
+    /// Change an issue as the person whose user-to-server token this is (ADR 0092):
+    /// `PATCH …/issues/{n}`. Sent once, retries off, [`USER_WRITE_TIMEOUT`]. The issue as
+    /// GitHub answered it.
+    async fn update_issue_as(
+        &self,
+        _token: &str,
+        _repo: &str,
+        _number: u64,
+        _update: &IssueUpdate,
+    ) -> std::result::Result<IssueFull, WriteError> {
+        Err(WriteError::Refused {
+            status: 501,
+            message: "this GitHub connection cannot change issues".into(),
         })
     }
     /// The local stand-in has one person and no tokens: it acts for whoever is logged in.
@@ -1250,8 +1324,15 @@ impl GitHubApi for Octo {
                 state: format!("{:?}", i.state).to_lowercase(),
                 url: i.html_url.to_string(),
             })),
-            Err(octocrab::Error::GitHub { source, .. }) if source.status_code.as_u16() == 404 => {
-                Ok(None)
+            // GitHub has no such issue; 410 is a deleted one (issue #384).
+            Err(octocrab::Error::GitHub { source, .. })
+                if matches!(source.status_code.as_u16(), 404 | 410) =>
+            {
+                Ok(Some(IssueInfo {
+                    title: String::new(),
+                    state: ISSUE_GONE.into(),
+                    url: String::new(),
+                }))
             }
             Err(e) => Err(e.into()),
         }
@@ -1524,6 +1605,38 @@ impl GitHubApi for Octo {
                 message: source.message.clone(),
             }),
             Err(e) => Err(MergeError::Unknown(e.to_string())),
+        }
+    }
+
+    #[tracing::instrument(name = GITHUB_CALL, skip(self, token, update), err, fields(otel.kind = "client", peer.service = "github", rubato.github.endpoint = "update_issue"))]
+    async fn update_issue_as(
+        &self,
+        token: &str,
+        repo: &str,
+        number: u64,
+        update: &IssueUpdate,
+    ) -> std::result::Result<IssueFull, WriteError> {
+        count_call("update_issue", 1);
+        let (o, r) = split_repo(repo).map_err(|e| WriteError::Refused {
+            status: 400,
+            message: e.to_string(),
+        })?;
+        let crab = user_client(token, self.base.as_deref())
+            .map_err(|e| WriteError::Unknown(format!("{e:#}")))?;
+        match crab
+            .patch::<serde_json::Value, _, _>(
+                format!("/repos/{o}/{r}/issues/{number}"),
+                Some(&update.to_json()),
+            )
+            .await
+        {
+            Ok(v) => issue_from_json(&v)
+                .ok_or_else(|| WriteError::Unknown("GitHub's answer was not an issue".into())),
+            Err(octocrab::Error::GitHub { source, .. }) => Err(WriteError::Refused {
+                status: source.status_code.as_u16(),
+                message: source.message.clone(),
+            }),
+            Err(e) => Err(WriteError::Unknown(e.to_string())),
         }
     }
 
@@ -2197,6 +2310,40 @@ mod tests {
     }
 
     /// The shapes GitHub answers, as in its REST docs: a fork's head repo differs from the
+    #[test]
+    fn an_issue_update_names_values_and_the_reason_of_a_close() {
+        use rubato_protocol::StateAsk;
+        use serde_json::json;
+        let u = |state| {
+            IssueUpdate {
+                state: Some(state),
+                ..Default::default()
+            }
+            .to_json()
+        };
+        assert_eq!(u(StateAsk::Open), json!({"state": "open"}));
+        assert_eq!(
+            u(StateAsk::Completed),
+            json!({"state": "closed", "state_reason": "completed"})
+        );
+        assert_eq!(
+            u(StateAsk::NotPlanned),
+            json!({"state": "closed", "state_reason": "not_planned"})
+        );
+        let text = IssueUpdate {
+            title: Some("T".into()),
+            body: Some(String::new()),
+            labels: Some(vec![]),
+            state: None,
+        };
+        // An empty body and no labels are values, not absences.
+        assert_eq!(
+            text.to_json(),
+            json!({"title": "T", "body": "", "labels": []})
+        );
+        assert_eq!(IssueUpdate::default().to_json(), json!({}));
+    }
+
     /// An issue as GitHub answers it: labels with colours, a null body, a state reason; the same
     /// route answers a pull request, which is no issue.
     #[test]

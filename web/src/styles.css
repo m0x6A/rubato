@@ -1005,6 +1005,14 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 .pull-body .md-body { max-width: none; padding: 4px 0; }
 /* An issue's description (issue #384): GitHub's facts on one line, its labels, then the text. */
 .issue-facts { margin: 0 0 8px; }
+/* The issue's own menu (close, reopen, remove), its question and what it answered. */
+.issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+/* In an issue's header the button sits at the panel's left edge: the menu opens rightward, inside the panel. */
+.issue-head .issue-actions .pin-menu-list { left: 0; right: auto; }
+.issue-actions .issue-remove-ask { flex-basis: 100%; }
+.issue-actions .issue-remove-ask p { margin: 0; }
+.issue-actions-result { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.backlog-row .issue-actions { margin-top: 0; justify-content: flex-end; }
 .issue-label .label-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
 .page .pull-view > h3 { margin: 4px 0 8px; font-family: var(--font-ui); font-size: 20px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: -0.01em; color: var(--ink); }
 /* The agent's design review as a page (issue #380): a document, wider than the panel ever was. */

@@ -39,8 +39,9 @@ offer and by the request. GitHub's own refusal is reported as `github_refused` w
 A change is a set of fields to a value, so sending it twice ends in the same issue; it needs no
 record. A comment does: it is posted at most once per `request_id`, claimed before it is sent in
 a table `issue_comments_sent` owned by `issues`. Rubato does not write the issue's new state
-into what the poll keeps: it asks the poll to read the repository now, as a webhook delivery does
-(ADR 0074), so a closed issue still gets its one last full pass (ADR 0023).
+into what the poll keeps: it asks the poll for a tick now (at most one every 10 s; with webhooks on, GitHub's own
+delivery brings the change, ADR 0074), so a closed issue still gets its one last full pass
+(ADR 0023).
 
 **Remove** is Rubato's word for getting rid of an issue: it closes the issue on GitHub as
 `not_planned` and then deletes the issue's pins in every workspace of the tenant, and the entries

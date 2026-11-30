@@ -4,6 +4,7 @@ import { QueueMenu } from "../queue/index.ts";
 import type { Backlog as BacklogData, BacklogRepo, IssueRef, MapRef, OpenIssue, PairingInfo, QueuedIssue, SystemMap } from "../../protocol.ts";
 import { setIssueDrag } from "../../shared/dnd.ts";
 import { issueKey, relative } from "../../shared/format.ts";
+import { IssueActions } from "./IssueActions.tsx";
 
 interface Props {
   backlog: BacklogData | undefined;
@@ -15,6 +16,8 @@ interface Props {
   onQueue?: ((issue: IssueRef, companionId: string) => void) | undefined;
   /** Issues already listed above (an unpinned issue with a plan is tracked): not listed twice. */
   listedAbove?: ReadonlySet<string> | undefined;
+  /** Says what closing an issue did. */
+  onNotice?: ((text: string) => void) | undefined;
 }
 
 /** "5 min ago" under an hour, as the design words it; the shared short form beyond that. */
@@ -74,9 +77,11 @@ function matches(i: OpenIssue, needle: string): boolean {
  * "Not pinned": the open issues of the map's repos that Rubato does not track yet (design S2).
  * A failed or missing listing is said per repo; an empty list is claimed only for listed repos.
  */
-export function Backlog({ backlog, map, onPin, lanes = [], queue = [], onQueue, listedAbove }: Props) {
+export function Backlog({ backlog, map, onPin, lanes = [], queue = [], onQueue, listedAbove, onNotice }: Props) {
   const [filter, setFilter] = useState("");
-  const all = (backlog?.issues ?? []).filter((i) => !listedAbove?.has(issueKey(i.issue)));
+  // Closed from here a moment ago: gone from the list before the next listing says so.
+  const [closedHere, setClosedHere] = useState<ReadonlySet<string>>(new Set());
+  const all = (backlog?.issues ?? []).filter((i) => !listedAbove?.has(issueKey(i.issue)) && !closedHere.has(issueKey(i.issue)));
   const repos = backlog?.repos ?? [];
   const needle = filter.trim().toLowerCase();
   const shown = needle ? all.filter((i) => matches(i, needle)) : all;
@@ -117,6 +122,18 @@ export function Backlog({ backlog, map, onPin, lanes = [], queue = [], onQueue, 
                 <span className="row-end">
                   <PinMenu map={map} issue={i.issue} onPin={onPin} />
                   {onQueue && <QueueMenu issue={i.issue} lanes={lanes} queue={queue} onQueue={onQueue} />}
+                  {/* Triage happens here: an issue nobody wants is closed without leaving the list. */}
+                  <IssueActions
+                    issue={i.issue}
+                    closed={false}
+                    pinned={false}
+                    button="Close"
+                    remove={false}
+                    onChanged={(r) => {
+                      setClosedHere((s) => new Set(s).add(issueKey(i.issue)));
+                      onNotice?.(`${issueKey(i.issue)} closed on GitHub${r.detail.state_reason === "not_planned" ? " as not planned" : ""}.`);
+                    }}
+                  />
                 </span>
               </li>
             ))}

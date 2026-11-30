@@ -109,10 +109,12 @@ what GitHub answered.
 The lists follow through the poll, not around it. `issues` writes nothing into `issue_meta` or
 `open_issues`: both are `github_poll`'s, and a close written there would make `read_meta` answer
 *settled* and skip the one last full pass ADR 0023 promises (the comments and the pull request
-posted just before the close). Instead `github_poll` gains one root function that asks for that
-repository to be read now, the way a webhook delivery does (ADR 0074): the poll sees the close
-itself, gives the issue its last pass, and tells the browsers. Until that tick, a few seconds, the
-issue view shows the answer and the lists show the issue as it was.
+posted just before the close). Instead `github_poll` gains one root function, `read_soon`, that asks the poll loop for a fast
+tick now: two seconds after the change, and at most one such tick every 10 s, so a burst of
+changes costs one tick. With webhooks on nothing is asked: GitHub's own delivery brings the change
+(ADR 0074), and an extra tick would count as a change no delivery brought. The poll sees the close
+itself, gives the issue its last pass, and tells the browsers. Until that tick the issue view
+shows GitHub's answer and the lists show the issue as it was.
 
 No at-most-once record: the request names values, not deltas, so a second send lands on the same
 issue. An outcome Rubato did not see (timeout) answers `github_failed` with "it may have gone
@@ -161,10 +163,12 @@ Migration `0039_issue_comments_sent.sql`; rolling back drops the table.
 every tick. With close and remove in Rubato this is no more likely, but an issue transferred or
 deleted on GitHub is the same case, so the slice that owns it is fixed here. Marking it closed
 would not do: a just-closed issue gets a last full pass, whose comments read fails on a missing
-issue, so the pass would be tried again every tick. The poll gains a third answer, *gone* (404,
-and 410 for a deleted issue): the issue settles with no last pass, logged once at info. What
-GitHub answers for a transferred issue (a redirect) is checked against the API before the code
-relies on it.
+issue, so the pass would be tried again every tick. The poll gains a third answer, *gone*: the real client
+answers a 404 or a 410 (a deleted issue) with the state `gone`, and the issue is kept as closed
+with the title it had, with no last pass, logged once at info. A stand-in that simply does not
+know an issue (the local one has none of its own) still answers nothing and is read as before.
+What GitHub answers for a transferred issue (a redirect the client follows, or a 404) was not
+checked against the live API; either ends in the right place, the new issue or *gone*.
 
 ## 6. The screens
 
@@ -181,8 +185,9 @@ Follows `.claude/skills/rubato-ux`. Who: a team member triaging. Job: read, then
 - **Edit…** opens the Description part as a form: title, description, labels as checkboxes from the
   repo's labels; Save, Cancel. `changed_since` says "Someone changed it since you looked." with
   Look again, which reads the issue and keeps the person's text beside it.
-- **Not pinned rows** get the same menu with Close and Remove…: that list is where triage happens.
-  Open rows keep Pin and Queue; they lead to the issue.
+- **Not pinned rows** get a Close menu: as done, or as not planned. No Remove there: an issue
+  nobody pinned has nothing in Rubato to take away, and either close is undone by reopening on
+  GitHub. That list is where triage happens. Open rows keep Pin and Queue; they lead to the issue.
 
 An issue in Not pinned is not in the overview's issue list today, so the issue view may not open
 for it. If it cannot without a larger change, those rows keep their GitHub link for reading and

@@ -255,3 +255,288 @@ async fn a_pinned_issue_says_so() {
     crate::pins::add(&h.app.db, &ws(), &pin).await.unwrap();
     assert!(view(&h, "bo", REPO, 7).await.unwrap().pinned);
 }
+
+// ---- Changing an issue as the person (design 384 §3) ----
+
+use super::change::change;
+use rubato_protocol::{IssueChange, IssueChangeResponse, IssueRef, StateAsk};
+
+fn seen() -> chrono::DateTime<Utc> {
+    issue("ada").updated_at
+}
+
+async fn patch(
+    h: &H,
+    login: &str,
+    number: u64,
+    req: IssueChange,
+) -> Result<IssueChangeResponse, (StatusCode, Value)> {
+    change(
+        State(h.app.clone()),
+        Ws(ws()),
+        CurrentUser(login.into()),
+        Path(IssuePath::of(REPO, number)),
+        Json(req),
+    )
+    .await
+    .map(|Json(r)| r)
+    .map_err(|(s, Json(v))| (s, v))
+}
+
+fn state(to: StateAsk) -> IssueChange {
+    IssueChange {
+        base_updated_at: seen(),
+        state: Some(to),
+        ..Default::default()
+    }
+}
+
+fn remove() -> IssueChange {
+    IssueChange {
+        leave_rubato: true,
+        ..state(StateAsk::NotPlanned)
+    }
+}
+
+fn why(r: Result<IssueChangeResponse, (StatusCode, Value)>) -> (u16, String) {
+    let (s, v) = r.expect_err("a refusal");
+    (
+        s.as_u16(),
+        v["reason"].as_str().unwrap_or_default().to_owned(),
+    )
+}
+
+fn updates(h: &H) -> Vec<String> {
+    h.github
+        .calls()
+        .into_iter()
+        .filter(|c| c.0 == "update_issue_as")
+        .map(|c| c.1)
+        .collect()
+}
+
+async fn pin(h: &H, workspace: &str, number: u64) {
+    let pin = rubato_protocol::IssuePin {
+        issue: IssueRef::new(REPO.to_owned(), number),
+        target: rubato_protocol::MapRef::node("web"),
+        pinned_by: "bo".into(),
+        pinned_at: Utc::now(),
+    };
+    crate::pins::add(&h.app.db, &WsKey::of_default(workspace), &pin)
+        .await
+        .unwrap();
+}
+
+async fn queue(h: &H, companion: uuid::Uuid, login: &str, number: u64, position: i64) {
+    sqlx::query("INSERT INTO companion_queue (tenant_id, companion_id, repo, number, position, queued_by, queued_at) VALUES ('default', ?, ?, ?, ?, ?, '2026-11-30T10:00:00Z')")
+        .bind(companion.to_string())
+        .bind(REPO)
+        .bind(number as i64)
+        .bind(position)
+        .bind(login)
+        .execute(&h.app.db)
+        .await
+        .unwrap();
+}
+
+async fn pins_of(h: &H, number: u64) -> usize {
+    crate::pins::list_all(&h.app.db)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|p| p.issue.number == number)
+        .count()
+}
+
+/// (login, issue number, position) of every queue entry.
+async fn queued(h: &H) -> Vec<(String, u64, u32)> {
+    let t = crate::kernel::tenancy::TenantId::default_tenant();
+    let mut all: Vec<_> = crate::queue::all(&h.app.db, &t)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|q| (q.queued_by, q.issue.number, q.position))
+        .collect();
+    all.sort();
+    all
+}
+
+#[tokio::test]
+async fn close_and_reopen_are_sent_as_the_person() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    let r = patch(&h, "bo", 7, state(StateAsk::Completed))
+        .await
+        .unwrap();
+    assert_eq!(r.detail.state, IssueState::Closed);
+    assert_eq!(r.detail.state_reason.as_deref(), Some("completed"));
+    assert!(!r.still_pinned);
+    assert_eq!(
+        updates(&h),
+        vec![format!(
+            r#"bo {REPO}#7 {{"state":"closed","state_reason":"completed"}}"#
+        )]
+    );
+
+    // A close does not look at updated_at: the base is now a second old.
+    let r = patch(&h, "bo", 7, state(StateAsk::Open)).await.unwrap();
+    assert_eq!(r.detail.state, IssueState::Open);
+    assert_eq!(updates(&h).len(), 2);
+    assert!(updates(&h)[1].ends_with(r#"{"state":"open"}"#));
+}
+
+#[tokio::test]
+async fn a_change_asks_the_poll_to_read_now() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    patch(&h, "bo", 7, state(StateAsk::Completed))
+        .await
+        .unwrap();
+    // The handler stored a permit: the loop's wait ends at once.
+    tokio::time::timeout(
+        std::time::Duration::from_millis(200),
+        h.app.poll_soon.notified(),
+    )
+    .await
+    .expect("the poll was asked to read now");
+}
+
+#[tokio::test]
+async fn remove_closes_as_not_planned_and_leaves_rubato_for_this_issue_only() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    h.github.with(|g| {
+        g.details.insert((REPO.into(), 8), issue("ada"));
+    });
+    // #7 is pinned in two workspaces and queued by bo and by cy; #8 is pinned and queued too.
+    pin(&h, rubato_protocol::DEFAULT_WORKSPACE, 7).await;
+    pin(&h, "second", 7).await;
+    pin(&h, rubato_protocol::DEFAULT_WORKSPACE, 8).await;
+    let (bos, cys) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    queue(&h, bos, "bo", 7, 0).await;
+    queue(&h, bos, "bo", 8, 1).await;
+    queue(&h, cys, "cy", 7, 0).await;
+
+    let r = patch(&h, "bo", 7, remove()).await.unwrap();
+    assert_eq!(r.detail.state_reason.as_deref(), Some("not_planned"));
+    assert!(!r.still_pinned && !r.detail.pinned);
+    assert!(updates(&h)[0].ends_with(r#"{"state":"closed","state_reason":"not_planned"}"#));
+    // Both workspaces' pins of #7 are gone; #8 keeps its pin.
+    assert_eq!((pins_of(&h, 7).await, pins_of(&h, 8).await), (0, 1));
+    // bo's entry for #7 is gone and the lane closed up; cy's entry is cy's to remove (ADR 0020).
+    assert_eq!(
+        queued(&h).await,
+        vec![("bo".into(), 8, 0), ("cy".into(), 7, 0)]
+    );
+
+    // Reopened, it is not pinned again (ADR 0026: no pin comes back by itself).
+    patch(&h, "bo", 7, state(StateAsk::Open)).await.unwrap();
+    assert_eq!(pins_of(&h, 7).await, 0);
+}
+
+#[tokio::test]
+async fn a_refused_close_leaves_rubato_as_it_was() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    pin(&h, rubato_protocol::DEFAULT_WORKSPACE, 7).await;
+    h.github
+        .with(|g| g.update_refused = Some((403, "Resource not accessible by integration".into())));
+    let (s, v) = patch(&h, "bo", 7, remove()).await.expect_err("refused");
+    assert_eq!(
+        (s.as_u16(), v["reason"].as_str()),
+        (502, Some(reason::GITHUB_REFUSED))
+    );
+    assert_eq!(
+        (v["status"].as_u64(), v["message"].as_str()),
+        (Some(403), Some("Resource not accessible by integration"))
+    );
+    assert_eq!(pins_of(&h, 7).await, 1);
+
+    // A GitHub that does not answer: said as possibly sent, and the pins stay.
+    h.github.with(|g| {
+        g.update_refused = None;
+        g.update_times_out = Some(true);
+    });
+    let (s, v) = patch(&h, "bo", 7, remove()).await.expect_err("unknown");
+    assert_eq!(
+        (s.as_u16(), v["reason"].as_str()),
+        (502, Some(reason::GITHUB_FAILED))
+    );
+    assert!(
+        v["message"]
+            .as_str()
+            .unwrap()
+            .contains("may have gone through")
+    );
+    assert_eq!(pins_of(&h, 7).await, 1);
+
+    // The person looks again and finishes: Remove on the now closed issue takes the pins.
+    h.github.with(|g| g.update_times_out = None);
+    let r = patch(&h, "bo", 7, remove()).await.unwrap();
+    assert!(!r.detail.pinned);
+    assert_eq!(pins_of(&h, 7).await, 0);
+}
+
+#[tokio::test]
+async fn what_the_person_may_not_do_sends_nothing() {
+    let h = harness().await;
+    // No token.
+    assert_eq!(
+        why(patch(&h, "bo", 7, state(StateAsk::Completed)).await),
+        (409, reason::NEEDS_GITHUB_AUTHORIZATION.into())
+    );
+    // A reader.
+    token(&h, "bo").await;
+    access(&h, "bo", false, false);
+    assert_eq!(
+        why(patch(&h, "bo", 7, state(StateAsk::Completed)).await),
+        (409, reason::NO_PERMISSION.into())
+    );
+    // Triage closes, and may not touch the title.
+    access(&h, "bo", false, true);
+    let title = IssueChange {
+        base_updated_at: seen(),
+        title: Some("New".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        why(patch(&h, "bo", 7, title.clone()).await),
+        (409, reason::NO_PERMISSION.into())
+    );
+    // Nor does anyone send an empty change, or one for a repo outside the map, or a missing issue.
+    access(&h, "bo", true, true);
+    let empty = IssueChange {
+        base_updated_at: seen(),
+        ..Default::default()
+    };
+    assert_eq!(
+        why(patch(&h, "bo", 7, empty).await),
+        (409, reason::INVALID.into())
+    );
+    assert_eq!(
+        why(patch(&h, "bo", 99, state(StateAsk::Completed)).await),
+        (404, reason::NO_ISSUE.into())
+    );
+    assert_eq!(updates(&h), Vec::<String>::new());
+
+    // The author without push closes their own issue.
+    token(&h, "ada").await;
+    access(&h, "ada", false, false);
+    patch(&h, "ada", 7, state(StateAsk::Completed))
+        .await
+        .unwrap();
+    assert_eq!(updates(&h).len(), 1);
+    assert!(updates(&h)[0].starts_with("ada "));
+}
+
+#[tokio::test]
+async fn a_hung_read_before_a_change_ends_as_github_failed_and_sends_nothing() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    h.github.with(|g| g.detail_hangs = true);
+    assert_eq!(
+        why(patch(&h, "bo", 7, state(StateAsk::Completed)).await),
+        (502, reason::GITHUB_FAILED.into())
+    );
+    assert_eq!(updates(&h), Vec::<String>::new());
+}
