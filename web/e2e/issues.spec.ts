@@ -127,3 +127,32 @@ test("a refused change says why where the person acted, and changes nothing", { 
   await expect(detail.getByTestId("closed-badge")).toHaveCount(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+test("an issue's title, description and labels are edited from its description", { tag: ["@issues.edit"] }, async ({ page }) => {
+  await page.goto(`/${issue(924)}/description`);
+  const detail = page.getByTestId("issue-detail");
+  await expect(detail.getByTestId("issue-body")).toContainText("Edited from Rubato");
+  await detail.getByTestId("issue-edit-open").click();
+  const form = detail.getByTestId("issue-edit");
+  // Nothing changed yet: nothing to save. Cancel leaves the issue as it was.
+  await expect(form.getByTestId("issue-edit-save")).toBeDisabled();
+  await form.getByLabel("Title").fill("Manage: an issue, edited");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(detail.getByTestId("issue-body")).toContainText("Edited from Rubato");
+
+  await detail.getByTestId("issue-edit-open").click();
+  await form.getByLabel("Title").fill("Manage: an issue, edited");
+  await form.getByLabel(/^Description/).fill("## Now\n\nWith a heading.\n\nMap: node web\n");
+  await form.getByLabel("bug", { exact: true }).check();
+  const sent = page.waitForRequest((r) => r.method() === "PATCH");
+  await form.getByTestId("issue-edit-save").click();
+  // Only what changed was sent, with the updated_at the person saw.
+  const body = (await sent).postDataJSON() as Record<string, unknown>;
+  expect(Object.keys(body).sort()).toEqual(["base_updated_at", "body", "labels", "leave_rubato", "title"]);
+  await expect(page.locator(".banner.notice")).toContainText("m0x6A/rubato#924 saved on GitHub.");
+  await expect(form).toHaveCount(0);
+  await expect(detail.getByTestId("issue-body").locator("h2")).toHaveText("Now");
+  await expect(detail.getByTestId("issue-labels")).toContainText("bug");
+  // The header's title follows when GitHub is next read.
+  await expect(detail.locator(".issue-title")).toHaveText("Manage: an issue, edited", { timeout: 30_000 });
+});

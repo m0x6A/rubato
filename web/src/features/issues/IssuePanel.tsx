@@ -284,7 +284,7 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
 
       <div className="issue-section" data-section="description" hidden={at !== "description"}>
         {/* Read again when GitHub's side of the issue changed: its state or its title. */}
-        <IssueDescription issue={selected.issue} active={at === "description"} refreshKey={`${selected.closed ? "closed" : "open"}:${selected.title ?? ""}`} fresh={detail} onRead={setDetail} />
+        <IssueDescription issue={selected.issue} active={at === "description"} refreshKey={`${selected.closed ? "closed" : "open"}:${selected.title ?? ""}`} fresh={detail} onRead={setDetail} onNotice={onNotice} />
       </div>
 
       <div className="issue-section" data-section="plan" hidden={at !== "plan"}>

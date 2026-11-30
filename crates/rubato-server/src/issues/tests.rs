@@ -540,3 +540,189 @@ async fn a_hung_read_before_a_change_ends_as_github_failed_and_sends_nothing() {
     );
     assert_eq!(updates(&h), Vec::<String>::new());
 }
+
+// ---- Editing title, description and labels (design 384 §2, §3) ----
+
+fn edit() -> IssueChange {
+    IssueChange {
+        base_updated_at: seen(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn title_body_and_labels_reach_github_as_values() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    let r = patch(
+        &h,
+        "bo",
+        7,
+        IssueChange {
+            title: Some("A better title".into()),
+            body: Some(String::new()),
+            labels: Some(vec!["enhancement".into()]),
+            ..edit()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.detail.title, "A better title");
+    assert_eq!(r.detail.body, "");
+    assert_eq!(
+        r.detail
+            .labels
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect::<Vec<_>>(),
+        ["enhancement"]
+    );
+    // The answer carries the new updated_at: the next edit starts from it.
+    assert!(r.detail.updated_at > seen());
+    assert_eq!(
+        updates(&h),
+        vec![format!(
+            r#"bo {REPO}#7 {{"body":"","labels":["enhancement"],"title":"A better title"}}"#
+        )]
+    );
+    // Only what was asked for is sent: a title alone leaves body and labels out.
+    patch(
+        &h,
+        "bo",
+        7,
+        IssueChange {
+            base_updated_at: r.detail.updated_at,
+            title: Some("T2".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(updates(&h)[1].ends_with(r#"{"title":"T2"}"#));
+}
+
+#[tokio::test]
+async fn an_edit_of_an_issue_that_changed_meanwhile_is_refused_and_sends_nothing() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    // Someone else edits on GitHub after bo read the issue.
+    h.github.with(|g| {
+        g.details.get_mut(&(REPO.into(), 7)).unwrap().updated_at += chrono::Duration::seconds(30);
+    });
+    let stale = |c: IssueChange| c;
+    for (what, change) in [
+        (
+            "title",
+            stale(IssueChange {
+                title: Some("Mine".into()),
+                ..edit()
+            }),
+        ),
+        (
+            "body",
+            stale(IssueChange {
+                body: Some("Mine".into()),
+                ..edit()
+            }),
+        ),
+        (
+            "labels",
+            stale(IssueChange {
+                labels: Some(vec!["bug".into()]),
+                ..edit()
+            }),
+        ),
+    ] {
+        assert_eq!(
+            why(patch(&h, "bo", 7, change).await),
+            (409, reason::CHANGED_SINCE.into()),
+            "{what}"
+        );
+    }
+    assert_eq!(updates(&h), Vec::<String>::new());
+    // A close on the same stale view goes through: it overwrites nobody's work.
+    patch(&h, "bo", 7, state(StateAsk::Completed))
+        .await
+        .unwrap();
+    assert_eq!(updates(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn an_edit_outside_the_limits_or_the_persons_permission_sends_nothing() {
+    use rubato_protocol::issue_change::{BODY_MAX, TITLE_MAX};
+    let h = harness().await;
+    token(&h, "bo").await;
+    let cases = vec![
+        (
+            "a label the repo lacks",
+            IssueChange {
+                labels: Some(vec!["nope".into()]),
+                ..edit()
+            },
+            reason::INVALID,
+        ),
+        (
+            "an empty title",
+            IssueChange {
+                title: Some(" ".into()),
+                ..edit()
+            },
+            reason::INVALID,
+        ),
+        (
+            "a title too long",
+            IssueChange {
+                title: Some("x".repeat(TITLE_MAX + 1)),
+                ..edit()
+            },
+            reason::INVALID,
+        ),
+        (
+            "a body too long",
+            IssueChange {
+                body: Some("x".repeat(BODY_MAX + 1)),
+                ..edit()
+            },
+            reason::INVALID,
+        ),
+    ];
+    let n = cases.len();
+    for (what, change, want) in cases {
+        assert_eq!(
+            why(patch(&h, "bo", 7, change).await),
+            (409, want.into()),
+            "{what}"
+        );
+    }
+    // The author without triage may edit the text and not the labels: GitHub would answer 200
+    // and drop them, so Rubato refuses instead (design 384 §2).
+    token(&h, "ada").await;
+    access(&h, "ada", false, false);
+    assert_eq!(
+        why(patch(
+            &h,
+            "ada",
+            7,
+            IssueChange {
+                labels: Some(vec!["bug".into()]),
+                ..edit()
+            }
+        )
+        .await),
+        (409, reason::NO_PERMISSION.into())
+    );
+    assert_eq!(updates(&h), Vec::<String>::new());
+    patch(
+        &h,
+        "ada",
+        7,
+        IssueChange {
+            title: Some("Mine to rename".into()),
+            ..edit()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(updates(&h).len(), 1);
+    println!("checked {n} invalid edits and the author's two cases");
+}

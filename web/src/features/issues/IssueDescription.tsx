@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import type { IssueDetail, IssueLabel, IssueRef } from "../../protocol.ts";
 import { issueKey, relative } from "../../shared/format.ts";
 import { issuesApi, refusalOf } from "./api.ts";
+import { IssueEdit } from "./IssueEdit.tsx";
 
 const Markdown = lazy(() => import("../../shared/Markdown.tsx"));
 
@@ -27,6 +28,7 @@ export function IssueDescription({
   refreshKey,
   fresh,
   onRead,
+  onNotice,
 }: {
   issue: IssueRef;
   active: boolean;
@@ -35,7 +37,10 @@ export function IssueDescription({
   fresh?: IssueDetail | null | undefined;
   /** Each time GitHub was read: the menu learns what the person may do. */
   onRead?: ((detail: IssueDetail) => void) | undefined;
+  /** Says what a save did. */
+  onNotice?: ((text: string) => void) | undefined;
 }) {
+  const [editing, setEditing] = useState(false);
   const [detail, setDetail] = useState<IssueDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -96,6 +101,29 @@ export function IssueDescription({
     );
   }
   const d = detail;
+  if (editing) {
+    return (
+      <div data-testid="issue-description">
+        <IssueEdit
+          detail={d}
+          onCancel={() => setEditing(false)}
+          onSaved={(saved) => {
+            setDetail(saved);
+            onRead?.(saved);
+            setEditing(false);
+            onNotice?.(`${key} saved on GitHub.`);
+          }}
+          onLookAgain={() =>
+            issuesApi.view(issue).then(
+              (now) => now,
+              () => null,
+            )
+          }
+        />
+      </div>
+    );
+  }
+  const mayEdit = d.offer.can_text || d.offer.can_labels;
   return (
     <div data-testid="issue-description">
       <p className="muted issue-facts">
@@ -105,7 +133,12 @@ export function IssueDescription({
         {d.author && <>{d.author} · </>}changed {relative(d.updated_at)} ·{" "}
         <a href={d.url} target="_blank" rel="noreferrer">
           comments on GitHub<span aria-hidden="true"> ↗</span>
-        </a>
+        </a>{" "}
+        {mayEdit && (
+          <button type="button" className="link" data-testid="issue-edit-open" onClick={() => setEditing(true)}>
+            Edit…
+          </button>
+        )}
       </p>
       {(d.labels ?? []).length > 0 && (
         <p className="labels" data-testid="issue-labels">

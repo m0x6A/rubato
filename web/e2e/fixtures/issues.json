@@ -13,6 +13,7 @@
     { "number": 920, "title": "Manage: an issue to close and reopen", "url": "https://github.com/m0x6A/rubato/issues/920", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "## Summary\nClosed and reopened from Rubato (issues.spec.ts).\n\nMap: node web\n" },
     { "number": 921, "title": "Manage: an issue to remove", "url": "https://github.com/m0x6A/rubato/issues/921", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "## Summary\nRemoved from Rubato (issues.spec.ts).\n\nMap: node web\n" },
     { "number": 922, "title": "Manage: a not-pinned issue to close", "url": "https://github.com/m0x6A/rubato/issues/922", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "Closed from the Not pinned list (issues.spec.ts)." },
-    { "number": 923, "title": "Manage: an issue GitHub refuses to change", "url": "https://github.com/m0x6A/rubato/issues/923", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "A change to it is refused in the test.\n\nMap: node web\n" }
+    { "number": 923, "title": "Manage: an issue GitHub refuses to change", "url": "https://github.com/m0x6A/rubato/issues/923", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "A change to it is refused in the test.\n\nMap: node web\n" },
+    { "number": 924, "title": "Manage: an issue to edit", "url": "https://github.com/m0x6A/rubato/issues/924", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "Edited from Rubato (issues.spec.ts).\n\nMap: node web\n" }
   ]
 }

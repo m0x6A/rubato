@@ -92,3 +92,11 @@ Feature: Issues
     Given a person who may not change an issue, or a GitHub that refuses
     When they try to close it
     Then nothing changes in Rubato, and the reason is said where they acted
+
+  @issues.edit
+  Scenario: A person edits an issue's title, description and labels
+    Given an open issue the person may edit on GitHub
+    When they choose Edit… on its description, change it and save
+    Then only what they changed is sent, as themselves, and the description shows what GitHub answered
+    And when someone else changed the issue meanwhile, the save is refused, their text stays in the form, and they look again before saving over it
+    And what they may not change is off, with the reason
