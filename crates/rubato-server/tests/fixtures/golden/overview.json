@@ -550,7 +550,7 @@
               "to": "rubato-server"
             },
             {
-              "carries": "a pull request's detail when someone opens it: body, reviews, check runs, changed files, mergeable; the person's permission and allowed merge methods",
+              "carries": "a pull request's detail when someone opens it: body, reviews, check runs, changed files, mergeable; the person's permission and allowed merge methods; an issue's detail when someone opens it: body, labels, author, state and its reason, and the repository's labels (ADR 0092)",
               "from": "github",
               "kind": "data",
               "to": "rubato-server"
@@ -563,12 +563,6 @@
             },
             {
               "carries": "the last commit to a plan file, for Import",
-              "from": "github",
-              "kind": "data",
-              "to": "rubato-server"
-            },
-            {
-              "carries": "an issue's detail when someone opens it: body, labels, author, state and its reason, when it last changed; the repository's labels; the person's permission (ADR 0092)",
               "from": "github",
               "kind": "data",
               "to": "rubato-server"
