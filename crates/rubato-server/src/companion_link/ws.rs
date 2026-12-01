@@ -313,6 +313,15 @@ async fn on_envelope(
     async move {
         let now = app.clock.now();
         if !matches!(env.message, CompanionMessage::Ack { .. }) {
+            // Older than the dedupe rows are kept: it may have been applied already, and its row
+            // swept since. Acked so the companion lets it go, applied never (#354).
+            if store::too_late(env.sent_at, now) {
+                tracing::warn!(rubato.companion_id = %companion_id, seq = env.seq, kind, sent_at = %env.sent_at, "envelope older than the replay window: dropped");
+                app.metrics
+                    .events_dropped
+                    .add(1, &[KeyValue::new(attr::DROP_REASON, "too_late")]);
+                return Some(ServerMessage::Ack { seq: env.seq });
+            }
             let payload = stored_payload(&env.message);
             match store::record_event(&app.db, companion_id, env.seq, kind, &payload, now).await {
                 Ok(false) => {
@@ -1128,7 +1137,11 @@ mod tests {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../rubato-protocol/fixtures")
             .join(name);
-        serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+        let mut env: CompanionEnvelope =
+            serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        // Sent now: past the replay window the server drops it unapplied (#354).
+        env.sent_at = Utc::now();
+        env
     }
 
     #[test]
@@ -1688,6 +1701,65 @@ mod tests {
         assert_eq!(rows[0].1, 1.0);
         assert_eq!(spend_count(&reader, "stored"), 1);
         assert_eq!(spend_count(&reader, "unchanged"), 0);
+    }
+
+    /// #354: an envelope resent after more than the replay window is acked and counted, never
+    /// applied, even when its dedupe row has been swept; one inside the window still applies.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_envelope_older_than_the_replay_window_is_acked_counted_and_not_applied() {
+        let (app, reader, pairing, _tmp) = spend_app().await;
+        let c = pairing.companion_id;
+        let dropped = || -> u64 {
+            reader
+                .points(metric::EVENTS_DROPPED)
+                .iter()
+                .filter(|p| p.attrs[attr::DROP_REASON] == "too_late")
+                .map(|p| p.value)
+                .sum()
+        };
+        let sent = Utc::now();
+        let first = spend_snapshot(c, 1, 1.0);
+        assert!(matches!(
+            on_envelope(&app, &pairing, first).await,
+            Some(ServerMessage::Ack { seq: 1 })
+        ));
+        assert_eq!(spend_rows(&app).await.len(), 1);
+
+        // 31 days on: the row of seq 1 is swept, and the outbox resends it as built.
+        let later = sent + chrono::Duration::days(store::EVENT_KEEP_DAYS + 1);
+        app.clock.set(later);
+        assert_eq!(store::sweep_events(&app.db, later).await.unwrap(), 1);
+        let (events, _g) = capture::start();
+        let mut replay = spend_snapshot(c, 1, 9.0);
+        replay.sent_at = sent;
+        let reply = on_envelope(&app, &pairing, replay).await;
+        assert!(
+            matches!(reply, Some(ServerMessage::Ack { seq: 1 })),
+            "{reply:?}"
+        );
+        let rows = spend_rows(&app).await;
+        assert_eq!(rows.len(), 1, "not applied a second time: {rows:?}");
+        assert_eq!(dropped(), 1);
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| e.message == "envelope older than the replay window: dropped"),
+            "a warning names it"
+        );
+
+        // A day inside the window still applies.
+        let mut fresh = spend_snapshot(c, 2, 2.0);
+        fresh.sent_at = later - chrono::Duration::days(store::LATE_ENVELOPE_DAYS - 1);
+        on_envelope(&app, &pairing, fresh).await;
+        assert_eq!(
+            spend_count(&reader, "stored"),
+            2,
+            "inside the window it applies"
+        );
+        assert_eq!(dropped(), 1);
+        println!("checked 3 envelopes: 1 first, 1 too late, 1 inside the window");
     }
 
     /// A failed spend write is a logged bookkeeping write: the snapshot is still stored and the

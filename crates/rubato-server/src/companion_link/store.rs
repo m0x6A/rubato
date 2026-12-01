@@ -33,6 +33,17 @@ pub async fn record_event(
 /// its next connection; a replay of something recorded longer ago than this is applied again.
 pub const EVENT_KEEP_DAYS: i64 = 30;
 
+/// An envelope the companion built longer ago than this is dropped unapplied (#354): its dedupe
+/// row may already be swept, so it cannot be told from a first delivery. A day short of
+/// [`EVENT_KEEP_DAYS`], so a companion clock a little behind the server's still falls inside.
+pub const LATE_ENVELOPE_DAYS: i64 = EVENT_KEEP_DAYS - 1;
+
+/// Whether an envelope built at `sent_at` (the companion keeps it as built in its outbox, so a
+/// resend carries the first time) is past [`LATE_ENVELOPE_DAYS`] at `now`.
+pub fn too_late(sent_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    now - sent_at > chrono::Duration::days(LATE_ENVELOPE_DAYS)
+}
+
 /// Delete the envelopes recorded more than [`EVENT_KEEP_DAYS`] before `now`, so the table is
 /// bounded by what companions send in that time. Returns how many went.
 pub async fn sweep_events(db: &SqlitePool, now: DateTime<Utc>) -> Result<u64> {

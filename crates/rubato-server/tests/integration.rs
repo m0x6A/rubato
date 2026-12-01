@@ -201,8 +201,13 @@ impl Harness {
         let p = repo_root()
             .join("crates/rubato-protocol/fixtures")
             .join(name);
-        serde_json::from_str(&std::fs::read_to_string(&p).unwrap())
-            .unwrap_or_else(|e| panic!("{name}: {e}"))
+        let mut env: CompanionEnvelope =
+            serde_json::from_str(&std::fs::read_to_string(&p).unwrap())
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+        // Sent now: the fixture's own date ages, and past the replay window the server drops
+        // the envelope unapplied (#354).
+        env.sent_at = chrono::Utc::now();
+        env
     }
 }
 
