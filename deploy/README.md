@@ -46,6 +46,35 @@ RUBATO_ALLOW_HTTP=1
 Without that line the container exits at start with `refusing to start: RUBATO_PUBLIC_URL … is
 not https`. With it nothing else changes: no secret is required that was not required before.
 
+## On a LAN, over https through the host's own Caddy
+
+The apps host has its own Caddy in `/opt/proxy`, outside this stack, with a local CA for
+`apps.local` (the `apps https` commands of the homelab's `apps` CLI). Each app keeps its port
+and only the scheme changes: `https://apps.local:8081` goes to the app on `127.0.0.1:18081`,
+and `http://` on that port redirects. In the stack's `.env`:
+
+```
+RUBATO_APP_BIND=127.0.0.1                     # the app's port on loopback only
+RUBATO_APP_PORT=18081                         # the LAN port + 10000, where `apps https` forwards
+RUBATO_PUBLIC_URL=https://apps.local:8081     # one name everywhere: the cookie is set for it
+RUBATO_TRUSTED_PROXY=172.19.0.1               # the stack network's gateway, where Caddy's requests arrive from
+```
+
+and remove `RUBATO_ALLOW_HTTP=1`. Then `docker compose up -d --pull never` and
+`apps https add 8081`. After that:
+
+- The GitHub App's callback URL becomes `https://apps.local:8081/auth/github/callback`, or
+  login fails. Everyone logs in once more: the session cookie is now `__Host-` and `Secure`.
+- Each companion's `server_url` becomes `https://apps.local:8081`. The machine must trust the
+  CA (`apps https ca`), and the companion must be built at or after #391: before it, the
+  websocket trusts only the built-in public roots and refuses the local CA.
+- `RUBATO_TRUSTED_PROXY` must be the address the app sees Caddy's requests come from, or every
+  person shares one rate-limit bucket. Read it from `docker network inspect rubato_default`
+  (the gateway), and check that a request's logged client address is the browser's, not the
+  gateway.
+- For voice, `RUBATO_LIVEKIT_URL=wss://apps.local:7443`: `apps https add 7443 7880` gives
+  LiveKit's signalling its own https port.
+
 ## On the internet
 
 A server anyone can reach runs behind Caddy, which gets its certificate by ACME. The host needs

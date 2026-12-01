@@ -13,9 +13,10 @@ services:
     pull_policy: never
     restart: unless-stopped
     ports:
-      # On a LAN the app is reached at this port. On the internet set RUBATO_APP_BIND=127.0.0.1,
-      # so nothing but Caddy reaches it.
-      - "${RUBATO_APP_BIND:-0.0.0.0}:8081:8080"
+      # On a LAN the app is reached at this port. Behind a proxy on the host (the LAN host's own
+      # Caddy, or the public profile's) set RUBATO_APP_BIND=127.0.0.1 and RUBATO_APP_PORT to the
+      # port the proxy forwards to, so nothing but the proxy reaches it.
+      - "${RUBATO_APP_BIND:-0.0.0.0}:${RUBATO_APP_PORT:-8081}:8080"
     networks: [default, edge]
     env_file:
       - path: .env
