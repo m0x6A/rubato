@@ -1,8 +1,8 @@
 # 0088. Operators create tenants and attach installations; tenant admins invite members
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-27
-- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345), drafting; operator-created tenants on a web admin page, tenant admins who manage members, and treating a reused login as a new person are Mattias Jonsson's choices, 2026-11-27
+- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345), drafting; operator-created tenants on a web admin page, tenant admins who manage members, and treating a reused login as a new person are Mattias Jonsson's choices, 2026-11-27; accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-01
 - **Seam:** web-server, server-github
 - **Issue:** m0x6A/rubato#345
 

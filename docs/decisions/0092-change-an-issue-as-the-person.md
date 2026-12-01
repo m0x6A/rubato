@@ -1,8 +1,8 @@
 # 0092. Change an issue from Rubato as the person; "remove" closes it as not planned
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
-- **Decided by:** drafted by agent (Claude Code, claude-fable-5-2, issue #384); choices Q1–Q4 answered by Mattias Jonsson 2026-11-30 in the planning session
+- **Decided by:** drafted by agent (Claude Code, claude-fable-5-2, issue #384); choices Q1–Q4 answered by Mattias Jonsson 2026-11-30 in the planning session; accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-01
 - **Seam:** server-github, web-server
 - **Issue:** m0x6A/rubato#384
 

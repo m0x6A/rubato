@@ -1,8 +1,8 @@
 # 0087. A tenant owns GitHub App installations, workspaces and members; every tenant-owned row carries its tenant
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-27
-- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345), drafting; that membership is by invite, that the invite alone is the gate, that a person may be in several tenants, that the tenant is a column in one database, that no tenant needs a `default` workspace, that a detached installation's rows are tombstoned until an operator purges them, and that graph sources are filtered before a cap raised to 256 are Mattias Jonsson's choices, 2026-11-27
+- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345), drafting; that membership is by invite, that the invite alone is the gate, that a person may be in several tenants, that the tenant is a column in one database, that no tenant needs a `default` workspace, that a detached installation's rows are tombstoned until an operator purges them, and that graph sources are filtered before a cap raised to 256 are Mattias Jonsson's choices, 2026-11-27; accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-01
 - **Seam:** server-github, web-server, companion-server
 - **Issue:** m0x6A/rubato#345
 

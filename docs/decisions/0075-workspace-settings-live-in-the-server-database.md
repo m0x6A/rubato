@@ -1,6 +1,6 @@
 # 0075. Keep workspace settings in the server's database, set at runtime; the environment seeds them once
 
-- **Status:** accepted
+- **Status:** accepted; superseded in part by 0087 and 0088
 - **Date:** 2026-11-15
 - **Decided by:** Mattias Jonsson (m0x6A), approved in the Claude Code session 2026-11-16; drafted by agent
 - **Seam:** web-server, server-system-map, server-github
