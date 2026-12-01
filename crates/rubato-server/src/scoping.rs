@@ -65,6 +65,7 @@ const CLASSES: &[(&str, Class)] = &[
     ("map_line_pins", Class::Workspace),
     ("map_draft_ops", Class::Workspace),
     ("issue_creations", Class::Workspace),
+    ("issue_comments_sent", Class::RepoFact),
     ("issue_suggestions", Class::Workspace),
     ("traffic_dismissals", Class::Workspace),
     ("workspace_settings", Class::Workspace),

@@ -726,3 +726,155 @@ async fn an_edit_outside_the_limits_or_the_persons_permission_sends_nothing() {
     assert_eq!(updates(&h).len(), 1);
     println!("checked {n} invalid edits and the author's two cases");
 }
+
+// ---- Commenting as the person, at most once (design 384 §4) ----
+
+use super::comment::comment;
+use rubato_protocol::{CommentState, IssueComment, IssueCommentResponse};
+
+const ID: &str = "123e4567-e89b-42d3-a456-426614174000";
+const OTHER_ID: &str = "223e4567-e89b-42d3-a456-426614174000";
+
+async fn post(
+    h: &H,
+    login: &str,
+    number: u64,
+    id: &str,
+    body: &str,
+) -> Result<(u16, IssueCommentResponse), (StatusCode, Value)> {
+    comment(
+        State(h.app.clone()),
+        Ws(ws()),
+        CurrentUser(login.into()),
+        Path(IssuePath::of(REPO, number)),
+        Json(IssueComment {
+            request_id: id.into(),
+            body: body.into(),
+        }),
+    )
+    .await
+    .map(|(s, Json(r))| (s.as_u16(), r))
+    .map_err(|(s, Json(v))| (s, v))
+}
+
+fn comments_sent(h: &H) -> Vec<String> {
+    h.github
+        .calls()
+        .into_iter()
+        .filter(|c| c.0 == "comment_as")
+        .map(|c| c.1)
+        .collect()
+}
+
+fn no(r: Result<(u16, IssueCommentResponse), (StatusCode, Value)>) -> (u16, String) {
+    let (s, v) = r.expect_err("a refusal");
+    (
+        s.as_u16(),
+        v["reason"].as_str().unwrap_or_default().to_owned(),
+    )
+}
+
+#[tokio::test]
+async fn the_same_request_twice_posts_one_comment() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    let (status, first) = post(&h, "bo", 7, ID, "Looks right to me.").await.unwrap();
+    assert_eq!((status, first.state), (200, CommentState::Posted));
+    let url = first.url.clone().expect("where the comment is");
+    assert!(url.contains("/issues/7#issuecomment-"));
+    // A retry, a double click: the first press's answer, and nothing sent.
+    let (status, again) = post(&h, "bo", 7, ID, "Looks right to me.").await.unwrap();
+    assert_eq!((status, again.url.as_deref()), (200, Some(url.as_str())));
+    assert_eq!(
+        comments_sent(&h),
+        vec![format!("{REPO}#7 Looks right to me.")]
+    );
+    // Another press is another comment.
+    post(&h, "bo", 7, OTHER_ID, "And one more.").await.unwrap();
+    assert_eq!(comments_sent(&h).len(), 2);
+}
+
+#[tokio::test]
+async fn two_requests_at_once_with_one_id_post_once() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    let (a, b) = tokio::join!(post(&h, "bo", 7, ID, "once"), post(&h, "bo", 7, ID, "once"));
+    assert!(a.is_ok() && b.is_ok(), "{a:?} {b:?}");
+    assert_eq!(comments_sent(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn an_id_is_not_answered_for_another_issue_or_person() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    token(&h, "cy").await;
+    post(&h, "bo", 7, ID, "mine").await.unwrap();
+    // The same id for another issue, or from another person: refused, and they learn nothing
+    // of bo's comment.
+    let (s, v) = post(&h, "bo", 8, ID, "mine")
+        .await
+        .expect_err("another issue");
+    assert_eq!(
+        (s.as_u16(), v["reason"].as_str(), v.get("url")),
+        (409, Some(reason::INVALID), None)
+    );
+    assert_eq!(
+        no(post(&h, "cy", 7, ID, "theirs").await),
+        (409, reason::INVALID.into())
+    );
+    assert_eq!(comments_sent(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn a_refused_comment_is_forgotten_and_an_unanswered_one_is_never_sent_again() {
+    let h = harness().await;
+    token(&h, "bo").await;
+    // Refused: nothing was posted, and the same press may be tried again.
+    h.github.with(|g| g.comment_refused = Some(403));
+    let (s, v) = post(&h, "bo", 7, ID, "hello").await.expect_err("refused");
+    assert_eq!(
+        (s.as_u16(), v["reason"].as_str(), v["status"].as_u64()),
+        (502, Some(reason::GITHUB_REFUSED), Some(403))
+    );
+    h.github.with(|g| g.comment_refused = None);
+    assert_eq!(post(&h, "bo", 7, ID, "hello").await.unwrap().0, 200);
+
+    // No answer: it may be there. Said as opening, and the id is never sent again.
+    h.github.with(|g| g.comment_times_out = true);
+    let (status, r) = post(&h, "bo", 7, OTHER_ID, "maybe").await.unwrap();
+    assert_eq!((status, r.state, r.url), (202, CommentState::Opening, None));
+    h.github.with(|g| g.comment_times_out = false);
+    let before = comments_sent(&h).len();
+    let (status, r) = post(&h, "bo", 7, OTHER_ID, "maybe").await.unwrap();
+    assert_eq!((status, r.state), (202, CommentState::Opening));
+    assert_eq!(comments_sent(&h).len(), before);
+}
+
+#[tokio::test]
+async fn a_comment_needs_a_token_and_text_and_old_records_are_pruned() {
+    let h = harness().await;
+    assert_eq!(
+        no(post(&h, "bo", 7, ID, "hello").await),
+        (409, reason::NEEDS_GITHUB_AUTHORIZATION.into())
+    );
+    token(&h, "bo").await;
+    assert_eq!(
+        no(post(&h, "bo", 7, ID, "  ").await),
+        (409, reason::INVALID.into())
+    );
+    assert_eq!(
+        no(post(&h, "bo", 7, "not-an-id", "hello").await),
+        (409, reason::INVALID.into())
+    );
+    assert_eq!(comments_sent(&h), Vec::<String>::new());
+
+    post(&h, "bo", 7, ID, "hello").await.unwrap();
+    let now = h.app.clock.now();
+    assert_eq!(
+        super::store::prune(&h.app.db, now).await.unwrap(),
+        0,
+        "a fresh record stays"
+    );
+    let later = now + chrono::Duration::seconds(super::store::KEEP_SECS + 60);
+    assert_eq!(super::store::prune(&h.app.db, later).await.unwrap(), 1);
+}

@@ -222,6 +222,9 @@ async fn insert_of(pool: &SqlitePool, table: &str, text: &str, n: i64) -> String
     )
 }
 
+/// Tables created after migrations 0034–0036 with `tenant_id` first in their key from the start.
+const BORN_SCOPED: [&str; 1] = ["issue_comments_sent"];
+
 /// The Repo-fact tables of migration 0035 (design §3.1).
 const REPO_FACT_TABLES: [&str; 22] = [
     "open_issues",
@@ -354,7 +357,22 @@ async fn every_tenant_owned_table_is_covered_by_a_migration_test() {
         .chain(REPO_FACT_TABLES.iter().map(|t| (*t).to_owned()))
         .chain(LAUNCH_TABLES.iter().map(|t| (*t).to_owned()))
         .chain(["tenant_installations", "tenant_members", "tenant_repos"].map(String::from))
+        .chain(BORN_SCOPED.iter().map(|t| (*t).to_owned()))
         .collect();
+    // A table created after the tenant migrations has no rows to carry over: it is covered when
+    // its key starts with the tenant, so no row of one tenant can stand for another's.
+    for t in BORN_SCOPED {
+        let first: String = sqlx::query_scalar(&format!(
+            "SELECT name FROM pragma_table_info('{t}') WHERE pk = 1"
+        ))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            first, "tenant_id",
+            "{t}: its primary key must start with tenant_id"
+        );
+    }
     covered.sort();
     with_tenant.sort();
     assert_eq!(with_tenant, covered);

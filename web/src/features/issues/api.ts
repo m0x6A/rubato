@@ -1,4 +1,4 @@
-import type { IssueChange, IssueChangeResponse, IssueDetail, IssueRef } from "../../protocol.ts";
+import type { IssueChange, IssueChangeResponse, IssueComment, IssueCommentResponse, IssueDetail, IssueRef } from "../../protocol.ts";
 import { ApiError, failureText, request } from "../../shared/api.ts";
 import { scoped } from "../../shared/workspace.ts";
 
@@ -9,6 +9,8 @@ export const issuesApi = {
   view: (issue: IssueRef) => request<IssueDetail>("GET", path(issue)),
   /** Change it as yourself: close, reopen, remove. The answer is the issue as GitHub left it. */
   change: (issue: IssueRef, change: IssueChange) => request<IssueChangeResponse>("PATCH", path(issue), change),
+  /** Comment as yourself, at most once per `request_id`. */
+  comment: (issue: IssueRef, comment: IssueComment) => request<IssueCommentResponse>("POST", `${path(issue)}/comments`, comment),
 };
 
 /** Why an issue could not be read, or why a change to it is off or was refused, in words. */

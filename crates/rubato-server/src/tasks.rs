@@ -13,9 +13,9 @@
 use crate::kernel::state::{App, LoadedMap};
 use crate::kernel::tenancy::{TenantId, WsKey};
 use crate::{
-    admin, agent_reports, approve, auth, companion_link, github_poll, launch, map, map_draft,
-    new_issue, overview, pairing, pins, plan_status, plans, pulls, queue, rooms, session_messages,
-    traffic, webhooks,
+    admin, agent_reports, approve, auth, companion_link, github_poll, issues, launch, map,
+    map_draft, new_issue, overview, pairing, pins, plan_status, plans, pulls, queue, rooms,
+    session_messages, traffic, webhooks,
 };
 use anyhow::{Result, anyhow};
 use chrono::Utc;
@@ -736,6 +736,14 @@ impl Poller {
             }
             if let Err(e) = auth::sweep_tokens(app).await {
                 tracing::error!(error = %format!("{e:#}"), "sweeping user tokens failed");
+            }
+            // Comments posted from Rubato more than a day ago (ADR 0092).
+            match issues::prune_comments(&app.db, app.clock.now()).await {
+                Ok(0) => {}
+                Ok(gone) => tracing::info!(gone, "issue comment records pruned"),
+                Err(e) => {
+                    tracing::error!(error = %format!("{e:#}"), "pruning issue comment records failed")
+                }
             }
             // The dedupe rows of envelopes nobody can replay any more.
             match companion_link::sweep_events(&app.db, app.clock.now()).await {

@@ -23,6 +23,8 @@ pub struct LocalGit {
     /// listing, and answered as closed when read one by one (#265).
     /// One closed through the stand-in (`update_issue_as`) joins them, with its reason.
     closed: std::sync::Mutex<HashMap<(String, u64), ClosedIssue>>,
+    /// Comments posted through the stand-in (ADR 0092), by issue: read back as GitHub would.
+    comments: std::sync::Mutex<HashMap<(String, u64), Vec<Comment>>>,
     /// Pull requests opened through this stand-in, by (repo, head branch). Git has none.
     pulls: std::sync::Mutex<HashMap<(String, String), PullInfo>>,
     /// Pull requests `create_pull` made so far: numbered from 1 on their own, so seeded ones
@@ -127,6 +129,7 @@ impl LocalGit {
             repos,
             open: Default::default(),
             closed: Default::default(),
+            comments: Default::default(),
             pulls: Default::default(),
             created: Default::default(),
             runs: Vec::new(),
@@ -637,8 +640,42 @@ impl GitHubApi for LocalGit {
             .collect())
     }
 
-    async fn issue_comments(&self, _repo: &str, _number: u64) -> Result<Vec<Comment>> {
-        Ok(vec![])
+    async fn issue_comments(&self, repo: &str, number: u64) -> Result<Vec<Comment>> {
+        Ok(self
+            .comments
+            .lock()
+            .unwrap()
+            .get(&(repo.to_owned(), number))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    /// The stand-in's one person comments on any issue of a local repo.
+    async fn comment_as(
+        &self,
+        _token: &str,
+        repo: &str,
+        number: u64,
+        body: &str,
+    ) -> std::result::Result<super::PostedComment, super::PostError> {
+        if self.path(repo).is_err() {
+            return Err(super::PostError::Refused { status: 404 });
+        }
+        let mut all = self.comments.lock().unwrap();
+        let id = 7_000_000 + all.values().map(Vec::len).sum::<usize>() as u64 + 1;
+        let url = format!("https://github.com/{repo}/issues/{number}#issuecomment-{id}");
+        all.entry((repo.to_owned(), number))
+            .or_default()
+            .push(Comment {
+                id,
+                author: "m0x6A".into(),
+                author_association: "OWNER".into(),
+                author_is_bot: false,
+                body: body.to_owned(),
+                created_at: chrono::Utc::now(),
+                url: url.clone(),
+            });
+        Ok(super::PostedComment { id, url })
     }
 
     async fn pull_for_branch(&self, repo: &str, branch: &str) -> Result<Option<PullInfo>> {

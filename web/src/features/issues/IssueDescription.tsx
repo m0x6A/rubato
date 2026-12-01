@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import type { IssueDetail, IssueLabel, IssueRef } from "../../protocol.ts";
 import { issueKey, relative } from "../../shared/format.ts";
 import { issuesApi, refusalOf } from "./api.ts";
+import { IssueCommentBox } from "./IssueCommentBox.tsx";
 import { IssueEdit } from "./IssueEdit.tsx";
 
 const Markdown = lazy(() => import("../../shared/Markdown.tsx"));
@@ -159,6 +160,7 @@ export function IssueDescription({
           No description.
         </p>
       )}
+      {d.offer.can_comment && <IssueCommentBox issue={issue} />}
     </div>
   );
 }

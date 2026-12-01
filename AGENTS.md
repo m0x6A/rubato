@@ -111,7 +111,7 @@ layout          where each part sits on the shared map, and in By repo  map_layo
 map             load and serve each workspace's map, the list    map_cache
 map_draft       the shared map draft and its pull request       map_draft_ops, map_proposal
 new_issue       create an issue as the App, pinned where begun  issue_creations
-issues          an issue read in full when someone opens it, with what that person may do to it; closed, reopened, removed and edited (title, description, labels) as that person (ADR 0092)  (none)
+issues          an issue read in full when someone opens it, with what that person may do to it; closed, reopened, removed, edited (title, description, labels) and commented on as that person, a comment at most once (ADR 0092)  issue_comments_sent
 plans           plan files read at the issue branch head, kept  plans
 plan_drafts     plan drafts mirrored from worktrees, revisions  plan_drafts, plan_draft_revisions
 approve         approval in Rubato, its handoff and link comment  plan_approvals, rubato_approvals, plan_links

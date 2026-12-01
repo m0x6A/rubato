@@ -100,3 +100,11 @@ Feature: Issues
     Then only what they changed is sent, as themselves, and the description shows what GitHub answered
     And when someone else changed the issue meanwhile, the save is refused, their text stays in the form, and they look again before saving over it
     And what they may not change is off, with the reason
+
+  @issues.comment-once
+  Scenario: A person comments on an issue from Rubato, once per press
+    Given an issue the person may comment on
+    When they write a comment under its description and post it
+    Then it is posted on GitHub as them, and Rubato links to it
+    And a retry or a second click of that press posts nothing more
+    And when GitHub does not answer, Rubato says the comment may be there and does not send it again

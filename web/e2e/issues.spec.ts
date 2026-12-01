@@ -156,3 +156,24 @@ test("an issue's title, description and labels are edited from its description",
   // The header's title follows when GitHub is next read.
   await expect(detail.locator(".issue-title")).toHaveText("Manage: an issue, edited", { timeout: 30_000 });
 });
+
+test("a comment is posted as yourself, once per press", { tag: ["@issues.comment-once"] }, async ({ page }) => {
+  await page.goto(`/${issue(924)}/description`);
+  const detail = page.getByTestId("issue-detail");
+  const box = detail.getByTestId("issue-comment");
+  await box.locator("summary").click();
+  await box.getByLabel("Comment on m0x6A/rubato#924").fill("Checked from Rubato.");
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/issues/m0x6A/rubato/924/comments")) {
+      posts.push((r.postDataJSON() as { request_id: string }).request_id);
+    }
+  });
+  await box.getByTestId("issue-comment-send").click();
+  await expect(box.getByTestId("issue-comment-said")).toContainText("Posted on GitHub.");
+  // The same press sent again, as a retry would: answered from the record, nothing posted twice.
+  const again = await page.request.post("/api/t/default/w/default/issues/m0x6A/rubato/924/comments", { data: { request_id: posts[0], body: "Checked from Rubato." } });
+  expect(again.status()).toBe(200);
+  expect(((await again.json()) as { state: string }).state).toBe("posted");
+  expect(posts).toHaveLength(1);
+});
