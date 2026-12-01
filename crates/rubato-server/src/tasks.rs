@@ -1042,6 +1042,24 @@ async fn apply_installation_changes(app: &App) {
 /// Deadlines come from a [`Cadence`] on a monotonic clock. With webhooks on (ADR 0074) a
 /// delivery wakes the loop between ticks for a refresh of what it names; a wake moves no
 /// deadline and is not a tick.
+/// At start, before the first map fetch and the first graph build: every attached
+/// installation's repositories, listed as it, become its tenant's (#348). Without it the first
+/// start after tenants were seeded fetched the map and built the graph before the pass had read
+/// them, and both failed with `covered by no installation` until their next interval. GitHub
+/// unreachable: logged, and the cached map is still served.
+pub async fn read_installations(app: &App) {
+    let r = admin::refresh_installations(app).await;
+    if r.installations > 0 {
+        tracing::info!(
+            installations = r.installations,
+            failed = r.failed,
+            added = r.added,
+            removed = r.removed,
+            "installations read at start"
+        );
+    }
+}
+
 pub async fn run(app: App, mut shutdown: watch::Receiver<bool>) {
     let start = tokio::time::Instant::now();
     let webhooks_on = app.config.webhooks_on();
