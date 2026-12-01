@@ -9,6 +9,11 @@
     { "number": 915, "title": "Voice: a plan that does not fit", "url": "https://github.com/m0x6A/rubato/issues/915", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "## Summary\nA plan with no O-row.\n" },
     { "number": 917, "title": "Backlog: dropped on a part in a box", "url": "https://github.com/m0x6A/rubato/issues/917", "labels": [] },
     { "number": 918, "title": "Backlog: dropped on a seam in a box", "url": "https://github.com/m0x6A/rubato/issues/918", "labels": [] },
-    { "number": 930, "title": "Closed: a plan of an issue closed on GitHub", "url": "https://github.com/m0x6A/rubato/issues/930", "labels": ["dev:closed"] }
+    { "number": 930, "title": "Closed: a plan of an issue closed on GitHub", "url": "https://github.com/m0x6A/rubato/issues/930", "labels": ["dev:closed"] },
+    { "number": 920, "title": "Manage: an issue to close and reopen", "url": "https://github.com/m0x6A/rubato/issues/920", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "## Summary\nClosed and reopened from Rubato (issues.spec.ts).\n\nMap: node web\n" },
+    { "number": 921, "title": "Manage: an issue to remove", "url": "https://github.com/m0x6A/rubato/issues/921", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "## Summary\nRemoved from Rubato (issues.spec.ts).\n\nMap: node web\n" },
+    { "number": 922, "title": "Manage: a not-pinned issue to close", "url": "https://github.com/m0x6A/rubato/issues/922", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "Closed from the Not pinned list (issues.spec.ts)." },
+    { "number": 923, "title": "Manage: an issue GitHub refuses to change", "url": "https://github.com/m0x6A/rubato/issues/923", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "A change to it is refused in the test.\n\nMap: node web\n" },
+    { "number": 924, "title": "Manage: an issue to edit", "url": "https://github.com/m0x6A/rubato/issues/924", "labels": [], "author": "m0x6A", "author_association": "OWNER", "body": "Edited from Rubato (issues.spec.ts).\n\nMap: node web\n" }
   ]
 }

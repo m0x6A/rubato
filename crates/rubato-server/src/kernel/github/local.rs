@@ -4,8 +4,8 @@
 //! not exist here.
 
 use super::{
-    BranchHead, Comment, GitHubApi, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls, PullFull,
-    PullInfo, RepoAccess,
+    BranchHead, Comment, GitHubApi, IssueFull, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls,
+    PullFull, PullInfo, RepoAccess,
 };
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
@@ -21,7 +21,10 @@ pub struct LocalGit {
     open: std::sync::Mutex<HashMap<String, Vec<OpenIssueInfo>>>,
     /// Issues of `RUBATO_DEV_ISSUES` labelled [`DEV_CLOSED_LABEL`]: closed, so in no open
     /// listing, and answered as closed when read one by one (#265).
-    closed: HashMap<(String, u64), IssueInfo>,
+    /// One closed through the stand-in (`update_issue_as`) joins them, with its reason.
+    closed: std::sync::Mutex<HashMap<(String, u64), ClosedIssue>>,
+    /// Comments posted through the stand-in (ADR 0092), by issue: read back as GitHub would.
+    comments: std::sync::Mutex<HashMap<(String, u64), Vec<Comment>>>,
     /// Pull requests opened through this stand-in, by (repo, head branch). Git has none.
     pulls: std::sync::Mutex<HashMap<(String, String), PullInfo>>,
     /// Pull requests `create_pull` made so far: numbered from 1 on their own, so seeded ones
@@ -81,6 +84,27 @@ pub struct DevStep {
     pub conclusion: Option<String>,
 }
 
+/// A closed issue of the stand-in, with GitHub's `state_reason` when it was closed here.
+type ClosedIssue = (OpenIssueInfo, Option<String>);
+
+fn full_issue(i: &OpenIssueInfo, state: &str, state_reason: Option<String>) -> IssueFull {
+    IssueFull {
+        title: i.title.clone(),
+        body: i.body.clone(),
+        state: state.into(),
+        state_reason,
+        labels: i
+            .labels
+            .iter()
+            .filter(|l| l.as_str() != DEV_CLOSED_LABEL)
+            .map(|l| rubato_protocol::IssueLabel::new(l.as_str(), None))
+            .collect(),
+        author: i.author.clone(),
+        url: i.url.clone(),
+        updated_at: i.updated_at,
+    }
+}
+
 /// The label that makes an issue of `RUBATO_DEV_ISSUES` a closed one in the stand-in.
 pub const DEV_CLOSED_LABEL: &str = "dev:closed";
 
@@ -105,6 +129,7 @@ impl LocalGit {
             repos,
             open: Default::default(),
             closed: Default::default(),
+            comments: Default::default(),
             pulls: Default::default(),
             created: Default::default(),
             runs: Vec::new(),
@@ -120,14 +145,10 @@ impl LocalGit {
                 .partition(|i| i.labels.iter().any(|l| l == DEV_CLOSED_LABEL));
             *issues = still_open;
             for i in closed {
-                self.closed.insert(
-                    (repo.clone(), i.number),
-                    IssueInfo {
-                        title: i.title,
-                        state: "closed".into(),
-                        url: i.url,
-                    },
-                );
+                self.closed
+                    .get_mut()
+                    .unwrap()
+                    .insert((repo.clone(), i.number), (i, None));
             }
         }
         self.open = std::sync::Mutex::new(open);
@@ -505,16 +526,156 @@ impl GitHubApi for LocalGit {
         self.path(repo)?;
         Ok(RepoAccess {
             push: true,
+            triage: true,
             methods: vec![MergeMethod::Merge, MergeMethod::Squash, MergeMethod::Rebase],
         })
     }
 
     async fn issue(&self, repo: &str, number: u64) -> Result<Option<IssueInfo>> {
-        Ok(self.closed.get(&(repo.to_owned(), number)).cloned())
+        Ok(self
+            .closed
+            .lock()
+            .unwrap()
+            .get(&(repo.to_owned(), number))
+            .map(|(i, _)| IssueInfo {
+                title: i.title.clone(),
+                state: "closed".into(),
+                url: i.url.clone(),
+            }))
     }
 
-    async fn issue_comments(&self, _repo: &str, _number: u64) -> Result<Vec<Comment>> {
-        Ok(vec![])
+    /// An issue with what the listing holds, open or closed.
+    async fn issue_detail(&self, repo: &str, number: u64) -> Result<Option<IssueFull>> {
+        let open = self.open.lock().unwrap();
+        if let Some(i) = open
+            .get(repo)
+            .and_then(|l| l.iter().find(|i| i.number == number))
+        {
+            return Ok(Some(full_issue(i, "open", None)));
+        }
+        Ok(self
+            .closed
+            .lock()
+            .unwrap()
+            .get(&(repo.to_owned(), number))
+            .map(|(i, why)| full_issue(i, "closed", why.clone())))
+    }
+
+    /// The stand-in's one person may change any issue: it moves between the open listing and
+    /// the closed ones, so dev mode can run close, reopen and remove (ADR 0092).
+    async fn update_issue_as(
+        &self,
+        _token: &str,
+        repo: &str,
+        number: u64,
+        update: &super::IssueUpdate,
+    ) -> std::result::Result<IssueFull, super::WriteError> {
+        use rubato_protocol::StateAsk;
+        let mut open = self.open.lock().unwrap();
+        let mut closed = self.closed.lock().unwrap();
+        let key = (repo.to_owned(), number);
+        let listed = open.entry(repo.to_owned()).or_default();
+        let (mut issue, mut why, was_open) =
+            if let Some(at) = listed.iter().position(|i| i.number == number) {
+                (listed.remove(at), None, true)
+            } else if let Some((i, why)) = closed.remove(&key) {
+                (i, why, false)
+            } else {
+                return Err(super::WriteError::Refused {
+                    status: 404,
+                    message: "Not Found".into(),
+                });
+            };
+        if let Some(t) = &update.title {
+            issue.title = t.clone();
+        }
+        if let Some(b) = &update.body {
+            issue.body = b.clone();
+        }
+        if let Some(l) = &update.labels {
+            issue.labels = l.clone();
+        }
+        let now_open = match update.state {
+            None => was_open,
+            Some(StateAsk::Open) => {
+                why = Some("reopened".into());
+                true
+            }
+            Some(StateAsk::Completed) => {
+                why = Some("completed".into());
+                false
+            }
+            Some(StateAsk::NotPlanned) => {
+                why = Some("not_planned".into());
+                false
+            }
+        };
+        issue.updated_at = chrono::Utc::now();
+        let answer = full_issue(
+            &issue,
+            if now_open { "open" } else { "closed" },
+            why.clone(),
+        );
+        if now_open {
+            listed.push(issue);
+            listed.sort_by_key(|i| i.number);
+        } else {
+            closed.insert(key, (issue, why));
+        }
+        Ok(answer)
+    }
+
+    /// Every label an open issue of the repo carries.
+    async fn repo_labels(&self, repo: &str) -> Result<Vec<rubato_protocol::IssueLabel>> {
+        let open = self.open.lock().unwrap();
+        let names: std::collections::BTreeSet<&str> = open
+            .get(repo)
+            .into_iter()
+            .flatten()
+            .flat_map(|i| i.labels.iter().map(String::as_str))
+            .collect();
+        Ok(names
+            .into_iter()
+            .map(|n| rubato_protocol::IssueLabel::new(n, None))
+            .collect())
+    }
+
+    async fn issue_comments(&self, repo: &str, number: u64) -> Result<Vec<Comment>> {
+        Ok(self
+            .comments
+            .lock()
+            .unwrap()
+            .get(&(repo.to_owned(), number))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    /// The stand-in's one person comments on any issue of a local repo.
+    async fn comment_as(
+        &self,
+        _token: &str,
+        repo: &str,
+        number: u64,
+        body: &str,
+    ) -> std::result::Result<super::PostedComment, super::PostError> {
+        if self.path(repo).is_err() {
+            return Err(super::PostError::Refused { status: 404 });
+        }
+        let mut all = self.comments.lock().unwrap();
+        let id = 7_000_000 + all.values().map(Vec::len).sum::<usize>() as u64 + 1;
+        let url = format!("https://github.com/{repo}/issues/{number}#issuecomment-{id}");
+        all.entry((repo.to_owned(), number))
+            .or_default()
+            .push(Comment {
+                id,
+                author: "m0x6A".into(),
+                author_association: "OWNER".into(),
+                author_is_bot: false,
+                body: body.to_owned(),
+                created_at: chrono::Utc::now(),
+                url: url.clone(),
+            });
+        Ok(super::PostedComment { id, url })
     }
 
     async fn pull_for_branch(&self, repo: &str, branch: &str) -> Result<Option<PullInfo>> {

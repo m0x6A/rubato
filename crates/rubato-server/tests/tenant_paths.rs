@@ -685,6 +685,21 @@ fn fixture(method: &Method, template: &str) -> Option<(String, Case)> {
         ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}/runs") => {
             ("/w/{ws}/pulls/bcorp/web/1/runs".into(), Foreign(None))
         }
+        ("GET", "/w/{ws}/issues/{owner}/{repo}/{number}") => {
+            ("/w/{ws}/issues/bcorp/web/1".into(), Foreign(None))
+        }
+        ("POST", "/w/{ws}/issues/{owner}/{repo}/{number}/comments") => (
+            "/w/{ws}/issues/bcorp/web/1/comments".into(),
+            Foreign(Some(
+                serde_json::json!({"request_id": "123e4567-e89b-42d3-a456-426614174000", "body": "hello"}),
+            )),
+        ),
+        ("PATCH", "/w/{ws}/issues/{owner}/{repo}/{number}") => (
+            "/w/{ws}/issues/bcorp/web/1".into(),
+            Foreign(Some(
+                serde_json::json!({"base_updated_at": "2026-11-30T10:00:00Z", "state": "completed"}),
+            )),
+        ),
         ("GET", "/w/{ws}/pulls/{owner}/{repo}/{number}") => {
             ("/w/{ws}/pulls/bcorp/web/1".into(), Foreign(None))
         }

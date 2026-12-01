@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IssueChangeResponse",
+  "description": "The answer to an [`IssueChange`].",
+  "type": "object",
+  "properties": {
+    "detail": {
+      "description": "The issue as GitHub answered it.",
+      "$ref": "#/$defs/IssueDetail"
+    },
+    "still_pinned": {
+      "description": "*Remove* closed the issue and could not delete its pins or queue entries: it is closed\nand still pinned.",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "detail"
+  ],
+  "$defs": {
+    "ChangeOffer": {
+      "description": "What the person may do to the issue from Rubato, per kind of change, so the page turns off\nonly what would be refused.",
+      "type": "object",
+      "properties": {
+        "can_comment": {
+          "type": "boolean"
+        },
+        "can_labels": {
+          "type": "boolean"
+        },
+        "can_state": {
+          "description": "Close, reopen, remove.",
+          "type": "boolean"
+        },
+        "can_text": {
+          "description": "Title and description.",
+          "type": "boolean"
+        },
+        "why_not": {
+          "description": "A [`reason`] for what is off: the first that applies.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "can_state",
+        "can_text",
+        "can_labels",
+        "can_comment"
+      ]
+    },
+    "IssueDetail": {
+      "description": "An issue's view (`GET /api/issues/{owner}/{repo}/{number}`, ADR 0092): read from GitHub when\nopened, not stored. Title, body and label names are untrusted text.",
+      "type": "object",
+      "properties": {
+        "author": {
+          "description": "GitHub login of who wrote it; the App's own login for an issue created in Rubato.",
+          "type": "string"
+        },
+        "body": {
+          "description": "The description, as written: Markdown, shown under ADR 0079's rules.",
+          "type": "string",
+          "default": ""
+        },
+        "issue": {
+          "$ref": "#/$defs/IssueRef"
+        },
+        "labels": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IssueLabel"
+          }
+        },
+        "offer": {
+          "$ref": "#/$defs/ChangeOffer"
+        },
+        "pinned": {
+          "description": "Pins of the issue remain in Rubato although it is closed: *Remove* can still finish.",
+          "type": "boolean",
+          "default": false
+        },
+        "read_at": {
+          "description": "When GitHub was read for this view.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "repo_labels": {
+          "description": "The labels the repository has, for the edit form: one page of\n[`REPO_LABELS_PER_PAGE`].",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IssueLabel"
+          }
+        },
+        "state": {
+          "$ref": "#/$defs/IssueState"
+        },
+        "state_reason": {
+          "description": "GitHub's `state_reason` (`completed`, `not_planned`, `reopened`, …), when it gave one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "updated_at": {
+          "description": "When GitHub last saw it change. An edit carries it back as `base_updated_at`.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "issue",
+        "title",
+        "state",
+        "author",
+        "url",
+        "updated_at",
+        "offer",
+        "read_at"
+      ]
+    },
+    "IssueLabel": {
+      "description": "A label: its name, and its colour when GitHub gave six hex digits.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Six hex digits, no `#`. Absent when GitHub's value was anything else: it is put into a\nstyle, so nothing but a colour may pass.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "IssueRef": {
+      "description": "A GitHub issue, addressed as `owner/name#number`.",
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "Issue number within the repository.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "repo": {
+          "description": "Repository in `owner/name` form.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ]
+    },
+    "IssueState": {
+      "description": "Open or closed, as GitHub says.",
+      "type": "string",
+      "enum": [
+        "open",
+        "closed"
+      ]
+    }
+  }
+}

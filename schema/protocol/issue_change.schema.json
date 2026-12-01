@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IssueChange",
+  "description": "Change an issue as yourself (`PATCH /api/issues/{owner}/{repo}/{number}`, ADR 0092). Every\nfield names a value, not a delta, so the same request sent twice ends in the same issue.",
+  "type": "object",
+  "properties": {
+    "base_updated_at": {
+      "description": "The `updated_at` of the view the person acted on. Checked when title, body or labels\nchange.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "body": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "description": "The whole set of labels the issue is to have.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "leave_rubato": {
+      "description": "*Remove*: with `state` `not_planned`, also delete the issue's pins in the tenant and its\nentries in the person's own queues.",
+      "type": "boolean",
+      "default": false
+    },
+    "state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StateAsk"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "base_updated_at"
+  ],
+  "$defs": {
+    "StateAsk": {
+      "description": "The state a change asks for.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "open"
+          ]
+        },
+        {
+          "description": "Closed as done.",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "Closed as not planned: what *Remove* sends.",
+          "type": "string",
+          "const": "not_planned"
+        }
+      ]
+    }
+  }
+}

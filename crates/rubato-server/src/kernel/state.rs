@@ -121,6 +121,9 @@ pub struct AppState {
     pub sessions: Mutex<HashMap<Uuid, Vec<SessionState>>>,
     /// Woken by an accepted webhook delivery; the poll loop reads what it names (ADR 0074).
     pub webhook_wake: tokio::sync::Notify,
+    /// Woken when a person changed an issue from Rubato (ADR 0092): without webhooks, the poll
+    /// loop reads GitHub now and not at its next tick.
+    pub poll_soon: tokio::sync::Notify,
     /// Lower case: the repos the last poll tick read (the union of workspace repos and tracked
     /// issues' repos), so a delivery for any other repo is ignored. Empty before the first tick.
     pub polled_repos: Mutex<BTreeSet<String>>,
@@ -217,6 +220,7 @@ impl AppState {
             clock: Clock::default(),
             sessions: Mutex::new(HashMap::new()),
             webhook_wake: tokio::sync::Notify::new(),
+            poll_soon: tokio::sync::Notify::new(),
             polled_repos: Mutex::new(BTreeSet::new()),
             slots: Slots::default(),
             welcomed: broadcast::channel(64).0,

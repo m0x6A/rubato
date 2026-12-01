@@ -550,13 +550,13 @@
               "to": "rubato-server"
             },
             {
-              "carries": "a pull request's detail when someone opens it: body, reviews, check runs, changed files, mergeable; the person's permission and allowed merge methods",
+              "carries": "a pull request's detail when someone opens it: body, reviews, check runs, changed files, mergeable; the person's permission and allowed merge methods; an issue's detail when someone opens it: body, labels, author, state and its reason, and the repository's labels (ADR 0092)",
               "from": "github",
               "kind": "data",
               "to": "rubato-server"
             },
             {
-              "carries": "OAuth login redirect; a branch, a commit and a pull request for a map draft; as the person, an Approved: comment (until the cutover), one link comment per approved plan commit as its approver, and a pull request merge at the head they saw",
+              "carries": "OAuth login redirect; a branch, a commit and a pull request for a map draft; as the person, an Approved: comment (until the cutover), one link comment per approved plan commit as its approver, and a pull request merge at the head they saw; as the person, a change to an issue (title, body, labels, closed or open) and a comment on it (ADR 0092)",
               "from": "rubato-server",
               "kind": "control",
               "to": "github"
@@ -791,7 +791,7 @@
           "description": "The browser reads the whole picture in one payload, is told when it changed, and writes what a person does on the map.",
           "flows": [
             {
-              "carries": "Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; a pull request's detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)",
+              "carries": "Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; an issue's detail with what the person may do to it (IssueDetail, ADR 0092); a pull request's detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)",
               "from": "rubato-server",
               "kind": "data",
               "to": "web"
@@ -809,7 +809,7 @@
               "to": "rubato-server"
             },
             {
-              "carries": "LaunchRequest: start a session on your own companion, or your own lead agent behind the orchestrator flag (ADR 0072); propose or withdraw the map draft; map reload; login and logout; accept a plan or merge a pull request as yourself; approve a plan draft as yourself; call your agent into a room or ask its owner to; import a plan; as a tenant admin, invite a login, change a role, remove a member; as an operator, create a tenant, attach or detach an installation, name its first admin (ADR 0088)",
+              "carries": "LaunchRequest: start a session on your own companion, or your own lead agent behind the orchestrator flag (ADR 0072); propose or withdraw the map draft; map reload; login and logout; accept a plan or merge a pull request as yourself; change, close, reopen or remove an issue and comment on it as yourself (ADR 0092); approve a plan draft as yourself; call your agent into a room or ask its owner to; import a plan; as a tenant admin, invite a login, change a role, remove a member; as an operator, create a tenant, attach or detach an installation, name its first admin (ADR 0088)",
               "from": "web",
               "kind": "control",
               "to": "rubato-server"

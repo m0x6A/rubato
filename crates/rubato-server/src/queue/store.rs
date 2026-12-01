@@ -171,6 +171,32 @@ async fn delete(conn: &mut SqliteConnection, companion_id: Uuid, issue: &IssueRe
     Ok(true)
 }
 
+/// Take `issue` off every lane `login` queued it on in the tenant, closing each gap (ADR 0092:
+/// *Remove*). Only the person's own entries: a queue is written by its owner alone (ADR 0020),
+/// so `queued_by` is the owner. Returns how many entries went.
+pub async fn drop_own(db: &SqlitePool, t: &TenantId, login: &str, issue: &IssueRef) -> Result<u64> {
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    let lanes: Vec<String> = sqlx::query_scalar(
+        "SELECT companion_id FROM companion_queue WHERE tenant_id = ? AND queued_by = ? AND repo = ? AND number = ?",
+    )
+    .bind(t.as_str())
+    .bind(login)
+    .bind(&issue.repo)
+    .bind(issue.number as i64)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut n = 0;
+    for lane in lanes {
+        if let Ok(id) = Uuid::parse_str(&lane)
+            && delete(&mut tx, id, issue).await?
+        {
+            n += 1;
+        }
+    }
+    tx.commit().await?;
+    Ok(n)
+}
+
 /// The companion reported a launch of `issue` as started: the entry leaves its queue. False
 /// when the issue was not queued there (a start from the issue panel).
 pub async fn launch_started(db: &SqlitePool, companion_id: Uuid, issue: &IssueRef) -> Result<bool> {

@@ -28,6 +28,16 @@ pub enum Standing {
     JustClosed,
     /// Closed, and known closed before this tick: no calls of its own.
     Settled,
+    /// GitHub has no such issue (404, 410: deleted or moved away). Seen for the first time this
+    /// tick, kept as closed, and given no last pass: its comments cannot be read (issue #384).
+    Gone,
+}
+
+/// A person changed an issue from Rubato (ADR 0092): ask the poll loop to read GitHub now. The
+/// change is not written here for it: the poll sees a close itself, so the issue still gets its
+/// one last full pass (ADR 0023). With webhooks on, GitHub's own delivery brings it.
+pub fn read_soon(app: &App) {
+    app.poll_soon.notify_one();
 }
 
 const CLOSED: &str = "closed";
@@ -82,6 +92,24 @@ pub async fn read_meta(
         .issue(&issue.repo, issue.number)
         .await?
     {
+        Some(info) if info.state == crate::kernel::github::ISSUE_GONE => {
+            // Kept as closed, with the title it had, so later ticks make no call for it.
+            let kept = stored.unwrap_or_default();
+            store::upsert_issue_meta(
+                &app.db,
+                t,
+                issue,
+                &IssueMeta {
+                    github_state: Some(CLOSED.into()),
+                    ..kept
+                },
+            )
+            .await?;
+            if !was_closed {
+                tracing::info!(rubato.issue = %issue, "issue gone: GitHub has no such issue; kept as closed, not read again");
+            }
+            return Ok(Standing::Gone);
+        }
         Some(info) => {
             let closed = info.state == CLOSED;
             store::upsert_issue_meta(
@@ -97,6 +125,7 @@ pub async fn read_meta(
             .await?;
             closed
         }
+        // A connection that does not know (the local stand-in): read as usual.
         None => false,
     };
     Ok(match (closed, was_closed) {

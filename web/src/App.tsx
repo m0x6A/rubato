@@ -830,6 +830,7 @@ export function App() {
               onPin={onPin}
               onQueue={onQueue}
               onNew={route.view === "issues" && !selection && liveMap(overview.map.map).nodes[0] ? () => go({ view: "new-issue", at: null }) : undefined}
+              onNotice={setNotice}
             />
           )}
           {overview && route.view === "issue" && selected && (

@@ -1,8 +1,8 @@
 //! In-memory GitHub for tests and for a server with no token. Records every call in order.
 
 use super::{
-    BranchHead, Comment, GitHubApi, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls, PullFull,
-    PullInfo, RepoAccess, ReviewInfo, Tarball,
+    BranchHead, Comment, GitHubApi, IssueFull, IssueInfo, OpenIssueInfo, OpenIssues, OpenPulls,
+    PullFull, PullInfo, RepoAccess, ReviewInfo, Tarball,
 };
 use anyhow::Result;
 use anyhow::anyhow;
@@ -29,6 +29,18 @@ pub struct FakeInner {
     /// Every tarball answers as larger than the caller's cap.
     pub tarball_too_large: bool,
     pub issues: HashMap<(String, u64), IssueInfo>,
+    /// Issues as read in full (ADR 0092), by (repo, number).
+    pub details: HashMap<(String, u64), IssueFull>,
+    /// The labels each repo has.
+    pub repo_labels: HashMap<String, Vec<rubato_protocol::IssueLabel>>,
+    /// Reading an issue in full fails with this text.
+    pub detail_error: Option<String>,
+    /// `update_issue_as` answers with this (status, message) and changes nothing.
+    pub update_refused: Option<(u16, String)>,
+    /// `update_issue_as` fails as a timeout does; `true` applies the change first.
+    pub update_times_out: Option<bool>,
+    /// Reading an issue in full never answers, as a hung connection.
+    pub detail_hangs: bool,
     pub comments: HashMap<(String, u64), Vec<Comment>>,
     pub pulls: HashMap<(String, String), PullInfo>,
     pub checks: HashMap<String, ChecksStatus>,
@@ -269,6 +281,30 @@ impl GitHubApi for FakeGitHub {
         Ok(g.issues.get(&(repo.to_owned(), number)).cloned())
     }
 
+    async fn issue_detail(&self, repo: &str, number: u64) -> Result<Option<IssueFull>> {
+        let hangs = {
+            let mut g = self.inner.lock().unwrap();
+            g.calls.push(("issue_detail", format!("{repo}#{number}")));
+            if let Some(e) = &g.detail_error {
+                return Err(anyhow!("{e}"));
+            }
+            if !g.detail_hangs {
+                return Ok(g.details.get(&(repo.to_owned(), number)).cloned());
+            }
+            g.detail_hangs
+        };
+        if hangs {
+            std::future::pending::<()>().await;
+        }
+        Ok(None)
+    }
+
+    async fn repo_labels(&self, repo: &str) -> Result<Vec<rubato_protocol::IssueLabel>> {
+        let mut g = self.inner.lock().unwrap();
+        g.calls.push(("repo_labels", repo.to_owned()));
+        Ok(g.repo_labels.get(repo).cloned().unwrap_or_default())
+    }
+
     async fn issue_comments(&self, repo: &str, number: u64) -> Result<Vec<Comment>> {
         let mut g = self.inner.lock().unwrap();
         g.calls.push(("issue_comments", format!("{repo}#{number}")));
@@ -395,6 +431,106 @@ impl GitHubApi for FakeGitHub {
         })
     }
 
+    /// A token `tok-<login>` changes the issue as `<login>`: its detail, its place in the open
+    /// listing and what `issue` answers, as GitHub's three views of one issue.
+    async fn update_issue_as(
+        &self,
+        token: &str,
+        repo: &str,
+        number: u64,
+        update: &super::IssueUpdate,
+    ) -> std::result::Result<IssueFull, super::WriteError> {
+        use super::WriteError;
+        use rubato_protocol::StateAsk;
+        let mut g = self.inner.lock().unwrap();
+        let Some(login) = token.strip_prefix("tok-") else {
+            return Err(WriteError::Refused {
+                status: 401,
+                message: "Bad credentials".into(),
+            });
+        };
+        g.calls.push((
+            "update_issue_as",
+            format!("{login} {repo}#{number} {}", update.to_json()),
+        ));
+        if let Some((status, message)) = g.update_refused.clone() {
+            return Err(WriteError::Refused { status, message });
+        }
+        if g.update_times_out == Some(false) {
+            return Err(WriteError::Unknown("timed out".into()));
+        }
+        let key = (repo.to_owned(), number);
+        let known = g.repo_labels.get(repo).cloned().unwrap_or_default();
+        let Some(d) = g.details.get_mut(&key) else {
+            return Err(WriteError::Refused {
+                status: 404,
+                message: "Not Found".into(),
+            });
+        };
+        if let Some(t) = &update.title {
+            d.title = t.clone();
+        }
+        if let Some(b) = &update.body {
+            d.body = b.clone();
+        }
+        if let Some(l) = &update.labels {
+            d.labels = l
+                .iter()
+                .map(|n| {
+                    known
+                        .iter()
+                        .find(|k| &k.name == n)
+                        .cloned()
+                        .unwrap_or_else(|| rubato_protocol::IssueLabel::new(n.as_str(), None))
+                })
+                .collect();
+        }
+        match update.state {
+            None => {}
+            Some(StateAsk::Open) => {
+                d.state = "open".into();
+                d.state_reason = Some("reopened".into());
+            }
+            Some(StateAsk::Completed) => {
+                d.state = "closed".into();
+                d.state_reason = Some("completed".into());
+            }
+            Some(StateAsk::NotPlanned) => {
+                d.state = "closed".into();
+                d.state_reason = Some("not_planned".into());
+            }
+        }
+        d.updated_at += chrono::Duration::seconds(1);
+        let d = d.clone();
+        g.issues.insert(
+            key,
+            IssueInfo {
+                title: d.title.clone(),
+                state: d.state.clone(),
+                url: d.url.clone(),
+            },
+        );
+        let open = g.open.entry(repo.to_owned()).or_default();
+        open.retain(|i| i.number != number);
+        if d.state == "open" {
+            open.push(OpenIssueInfo {
+                number,
+                title: d.title.clone(),
+                url: d.url.clone(),
+                labels: d.labels.iter().map(|l| l.name.clone()).collect(),
+                updated_at: d.updated_at,
+                body: d.body.clone(),
+                author: d.author.clone(),
+                author_association: "MEMBER".into(),
+                author_is_bot: false,
+            });
+        }
+        if g.update_times_out == Some(true) {
+            return Err(WriteError::Unknown("timed out".into()));
+        }
+        Ok(d)
+    }
+
     /// A token `tok-<login>` acts as `<login>`, as `comment_as` does.
     async fn repo_as(&self, token: &str, repo: &str) -> Result<RepoAccess> {
         let mut g = self.inner.lock().unwrap();
@@ -410,6 +546,7 @@ impl GitHubApi for FakeGitHub {
             .cloned()
             .unwrap_or(RepoAccess {
                 push: true,
+                triage: true,
                 methods: vec![MergeMethod::Merge, MergeMethod::Squash, MergeMethod::Rebase],
             }))
     }

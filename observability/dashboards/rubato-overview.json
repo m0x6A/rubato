@@ -2570,6 +2570,36 @@
       },
       "options": {},
       "description": "Reads of a pull request's workflow runs for the Status view (issue #373, ADR 0091), per 5 minutes by outcome. They happen only while someone has the view open, so no line at all is normal. cached: answered from memory. fetched: read from GitHub (calls actions_runs and actions_jobs on 'GitHub calls by endpoint'). fallback: GitHub said 'Resource not accessible by integration', so the App lacks Actions: read and the view shows check names with no steps; add the permission on the App and approve it for the installation. failed: GitHub refused, was rate limited, or gave no answer in 20 s; the log line 'pull runs failed' carries rubato.tenant, rubato.repo, rubato.pr and the error. throttled: the tenant spent its 30 calls a minute and got the last answer instead; steps are then up to a minute old. no_pull: a pull request not in the stored listing was asked for, which a listing cut at 100 can cause."
+    },
+    {
+      "id": 131,
+      "title": "Issue changes",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 209
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Changes people made to issues from Rubato, as themselves (ADR 0092), by action (close, reopen, remove, edit, comment) and outcome. ok: GitHub took it. refused: GitHub said no (warn line 'issue change refused' with rubato.repo, rubato.issue, login and GitHub's status and message; a 403 usually means the person's access, or the App lost Issues: write). unknown: GitHub did not answer in 10 s (warn line 'issue change sent, not confirmed'); the change may have gone through and the same values can be sent again. partial: a Remove closed the issue and could not delete its pins (warn line 'issue removed, pins kept'); the person chooses Remove again. Refusals by Rubato's own rule (no token, no permission, changed since) are not here: see 'Web writes rejected' for /api/issues/{owner}/{repo}/{number}. Reads of an issue are rubato_issues_view_fetches_total by outcome.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (rubato_issue_action, rubato_outcome) (increase(rubato_issues_changed_total[5m]))",
+          "legendFormat": "{{rubato_issue_action}} {{rubato_outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {}
     }
   ]
 }

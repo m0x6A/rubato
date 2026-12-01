@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IssueComment",
+  "description": "Comment on an issue as yourself (`POST /api/issues/{owner}/{repo}/{number}/comments`,\nADR 0092): posted at most once per `request_id`.",
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string"
+    },
+    "request_id": {
+      "description": "A v4 uuid the page makes once per press.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "body"
+  ]
+}

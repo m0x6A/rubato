@@ -100,6 +100,9 @@ pub mod attr {
     pub const VOICE_BYTES: &str = "rubato.voice.bytes";
     /// A fleet request's action (ADR 0072): `list`, `launch`, `message`, `stop`.
     pub const FLEET_ACTION: &str = "rubato.fleet.action";
+    /// What a person did to an issue from Rubato (ADR 0092): `close`, `reopen`, `remove`,
+    /// `edit`, `comment`.
+    pub const ISSUE_ACTION: &str = "rubato.issue.action";
     /// The launch a fleet message or stop is aimed at.
     pub const TARGET_LAUNCH_ID: &str = "rubato.target_launch_id";
     /// Whose launch that is: on a refusal, whether the line between people was tested.
@@ -304,6 +307,12 @@ pub mod metric {
     /// Unix seconds of the newest such change, 0 before any; recorded every poll tick while
     /// webhooks are on. `GitHubWebhooksSilent` compares it with the last accepted delivery.
     pub const GITHUB_CATCHUP_LAST_CHANGE_AT: &str = "rubato.github.catchup.last_change_at";
+    /// Issue views by outcome (`fetched`, `no_issue`, `failed`), issue #384, ADR 0092.
+    pub const ISSUES_VIEW_FETCHES: &str = "rubato.issues.view_fetches";
+    /// Changes to an issue made from Rubato as the person (ADR 0092), by `rubato.tenant`,
+    /// `rubato.issue.action` and `rubato.outcome`: `ok`, `refused` (GitHub said no),
+    /// `unknown` (GitHub did not answer), `partial` (closed, and its pins could not be deleted).
+    pub const ISSUES_CHANGED: &str = "rubato.issues.changed";
     /// Pull request views by outcome (`cached`, `fetched`, `failed`), issue #82, ADR 0034.
     pub const PULLS_VIEW_FETCHES: &str = "rubato.pulls.view_fetches";
     /// Reads of a pull request's workflow runs by outcome (`cached`, `fetched`, `fallback`,
@@ -597,6 +606,7 @@ pub fn all_names() -> Vec<&'static str> {
         attr::VOICE_PROVIDER,
         attr::VOICE_BYTES,
         attr::FLEET_ACTION,
+        attr::ISSUE_ACTION,
         attr::TARGET_LAUNCH_ID,
         attr::TARGET_OWNER,
         attr::CLAUDE_AUTH,
@@ -661,6 +671,8 @@ pub fn all_names() -> Vec<&'static str> {
         metric::GITHUB_WEBHOOK_PENDING_OLDEST,
         metric::GITHUB_CATCHUP_CHANGES,
         metric::GITHUB_CATCHUP_LAST_CHANGE_AT,
+        metric::ISSUES_VIEW_FETCHES,
+        metric::ISSUES_CHANGED,
         metric::PULLS_VIEW_FETCHES,
         metric::PULLS_RUNS_FETCHES,
         metric::PULLS_MERGES_OPENING,

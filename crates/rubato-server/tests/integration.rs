@@ -4994,6 +4994,126 @@ async fn a_closed_unmerged_issue_is_closed_in_the_overview_until_it_reopens() {
     println!("checked a close and a reopen in the overview");
 }
 
+/// #384, ADR 0092 with ADR 0023: a close made from Rubato goes through the poll, not around it.
+/// The route writes nothing the overview reads; the next tick sees the close itself, gives the
+/// issue its one last full pass (its comments, once) and then makes no call for it.
+#[tokio::test]
+async fn an_issue_closed_from_rubato_still_gets_its_last_full_pass() {
+    let h = merging_harness().await;
+    h.working_issue(6, false);
+    h.pin_issue(6).await;
+    let seen = chrono::Utc::now();
+    h.github.with(|g| {
+        g.details.insert(
+            ("m0x6A/rubato".into(), 6),
+            rubato_server::kernel::github::IssueFull {
+                title: "issue 6".into(),
+                body: String::new(),
+                state: "open".into(),
+                state_reason: None,
+                labels: vec![],
+                author: "ada".into(),
+                url: "u6".into(),
+                updated_at: seen,
+            },
+        );
+    });
+    let mut poller = tasks::Poller::default();
+    poller.tick(&h.app, tasks::Lane::Full).await.unwrap();
+    h.github.with(|g| g.calls.clear());
+    let closed = |ov: &Overview| {
+        ov.issues
+            .iter()
+            .find(|i| i.issue.number == 6)
+            .unwrap()
+            .closed
+    };
+
+    let r = h
+        .http
+        .patch(format!("{}/api/issues/m0x6A/rubato/6", h.url))
+        .header("x-rubato-dev-user", "m0x6A")
+        .json(&serde_json::json!({"base_updated_at": seen, "state": "completed"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200, "{}", r.text().await.unwrap());
+    assert_eq!(h.call_args("update_issue_as").len(), 1);
+    assert!(
+        !closed(&h.overview("m0x6A").await),
+        "the route does not write the poll's state"
+    );
+
+    poller.tick(&h.app, tasks::Lane::Fast).await.unwrap();
+    assert!(closed(&h.overview("m0x6A").await), "the tick saw the close");
+    assert_eq!(
+        h.call_args("issue_comments"),
+        ["m0x6A/rubato#6"],
+        "its last full pass"
+    );
+
+    h.github.with(|g| g.calls.clear());
+    poller.tick(&h.app, tasks::Lane::Fast).await.unwrap();
+    poller.tick(&h.app, tasks::Lane::Full).await.unwrap();
+    let for_six: Vec<_> = h
+        .github
+        .calls()
+        .into_iter()
+        .filter(|(k, a)| matches!(*k, "issue" | "issue_comments") && a.ends_with("#6"))
+        .collect();
+    assert!(for_six.is_empty(), "settled: {for_six:?}");
+    println!("checked a close from Rubato over 4 ticks");
+}
+
+/// #384: an issue GitHub no longer has (deleted, or moved to another repo) is kept as closed
+/// and not asked for again. Before, it stayed "open" and was read on every tick.
+#[tokio::test]
+async fn an_issue_github_no_longer_has_settles_as_gone() {
+    let h = harness().await;
+    h.working_issue(6, false);
+    h.pin_issue(6).await;
+    let mut poller = tasks::Poller::default();
+    poller.tick(&h.app, tasks::Lane::Full).await.unwrap();
+    // Gone: in no listing, and GitHub says it has no such issue.
+    h.github.with(|g| {
+        g.open.get_mut("m0x6A/rubato").unwrap().clear();
+        g.issues.insert(
+            ("m0x6A/rubato".into(), 6),
+            IssueInfo {
+                title: String::new(),
+                state: rubato_server::kernel::github::ISSUE_GONE.into(),
+                url: String::new(),
+            },
+        );
+        g.calls.clear();
+    });
+    poller.tick(&h.app, tasks::Lane::Fast).await.unwrap();
+    assert_eq!(h.call_args("issue"), ["m0x6A/rubato#6"], "asked once");
+    assert!(
+        h.call_args("issue_comments").is_empty(),
+        "no last pass: its comments cannot be read"
+    );
+    let ov = h.overview("m0x6A").await;
+    let i = ov.issues.iter().find(|i| i.issue.number == 6).unwrap();
+    assert!(i.closed && i.finished, "kept as closed");
+    assert_eq!(i.title.as_deref(), Some("issue 6"), "with the title it had");
+
+    h.github.with(|g| g.calls.clear());
+    let mut ticks = 0;
+    for lane in [tasks::Lane::Fast, tasks::Lane::Full, tasks::Lane::Fast] {
+        poller.tick(&h.app, lane).await.unwrap();
+        ticks += 1;
+    }
+    let for_six: Vec<_> = h
+        .github
+        .calls()
+        .into_iter()
+        .filter(|(_, a)| a.ends_with("#6"))
+        .collect();
+    assert!(for_six.is_empty(), "not asked for again: {for_six:?}");
+    println!("checked a gone issue over {ticks} more ticks: no call for it");
+}
+
 /// S3, N3: the plan file is read again only when the branch head moves.
 #[tokio::test]
 async fn the_plan_file_is_read_again_only_when_the_branch_moves() {
@@ -7544,6 +7664,7 @@ async fn merge_is_refused_and_sends_nothing_unless_it_should() {
             ("m0x6A".into(), "m0x6A/rubato".into()),
             RepoAccess {
                 push: false,
+                triage: false,
                 methods: vec![rubato_protocol::MergeMethod::Squash],
             },
         );
@@ -7557,6 +7678,7 @@ async fn merge_is_refused_and_sends_nothing_unless_it_should() {
             ("m0x6A".into(), "m0x6A/rubato".into()),
             RepoAccess {
                 push: true,
+                triage: true,
                 methods: vec![rubato_protocol::MergeMethod::Merge],
             },
         );

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IssueCommentResponse",
+  "type": "object",
+  "properties": {
+    "state": {
+      "$ref": "#/$defs/CommentState"
+    },
+    "url": {
+      "description": "The comment on GitHub, once posted.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "state"
+  ],
+  "$defs": {
+    "CommentState": {
+      "description": "Where a comment is.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "posted"
+          ]
+        },
+        {
+          "description": "Sent, and GitHub did not answer: it may be there. Never sent again.",
+          "type": "string",
+          "const": "opening"
+        }
+      ]
+    }
+  }
+}

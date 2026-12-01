@@ -327,6 +327,18 @@ launch_id: string
 outcome: "rewriting"
 })
 /**
+ * The state a change asks for.
+ */
+export type StateAsk = ("open" | "completed" | "not_planned")
+/**
+ * Open or closed, as GitHub says.
+ */
+export type IssueState = ("open" | "closed")
+/**
+ * Where a comment is.
+ */
+export type CommentState = ("posted" | "opening")
+/**
  * A reference into the system map: a node or a seam. Ids come from `system-map.yml` (ADR 0007).
  */
 export type MapRef = ({
@@ -694,6 +706,11 @@ HookEvent?: HookEvent1
 ImportRequest?: ImportRequest
 ImportResponse?: ImportResponse
 InviteRequest?: InviteRequest
+IssueChange?: IssueChange
+IssueChangeResponse?: IssueChangeResponse
+IssueComment?: IssueComment
+IssueCommentResponse?: IssueCommentResponse
+IssueDetail?: IssueDetail1
 IssuePin?: IssuePin
 IssueRef?: IssueRef
 IssueSummary?: IssueSummary
@@ -1518,6 +1535,170 @@ login: string
  * server's configuration, never from a tenant.
  */
 role?: ("admin" | "member")
+}
+/**
+ * Change an issue as yourself (`PATCH /api/issues/{owner}/{repo}/{number}`, ADR 0092). Every
+ * field names a value, not a delta, so the same request sent twice ends in the same issue.
+ */
+export interface IssueChange {
+/**
+ * The `updated_at` of the view the person acted on. Checked when title, body or labels
+ * change.
+ */
+base_updated_at: string
+body?: (string | null)
+/**
+ * The whole set of labels the issue is to have.
+ */
+labels?: (string[] | null)
+/**
+ * *Remove*: with `state` `not_planned`, also delete the issue's pins in the tenant and its
+ * entries in the person's own queues.
+ */
+leave_rubato?: boolean
+state?: (StateAsk | null)
+title?: (string | null)
+}
+/**
+ * The answer to an [`IssueChange`].
+ */
+export interface IssueChangeResponse {
+detail: IssueDetail
+/**
+ * *Remove* closed the issue and could not delete its pins or queue entries: it is closed
+ * and still pinned.
+ */
+still_pinned?: boolean
+}
+/**
+ * The issue as GitHub answered it.
+ */
+export interface IssueDetail {
+/**
+ * GitHub login of who wrote it; the App's own login for an issue created in Rubato.
+ */
+author: string
+/**
+ * The description, as written: Markdown, shown under ADR 0079's rules.
+ */
+body?: string
+issue: IssueRef
+labels?: IssueLabel[]
+offer: ChangeOffer
+/**
+ * Pins of the issue remain in Rubato although it is closed: *Remove* can still finish.
+ */
+pinned?: boolean
+/**
+ * When GitHub was read for this view.
+ */
+read_at: string
+/**
+ * The labels the repository has, for the edit form: one page of
+ * [`REPO_LABELS_PER_PAGE`].
+ */
+repo_labels?: IssueLabel[]
+state: IssueState
+/**
+ * GitHub's `state_reason` (`completed`, `not_planned`, `reopened`, …), when it gave one.
+ */
+state_reason?: (string | null)
+title: string
+/**
+ * When GitHub last saw it change. An edit carries it back as `base_updated_at`.
+ */
+updated_at: string
+url: string
+}
+/**
+ * A label: its name, and its colour when GitHub gave six hex digits.
+ */
+export interface IssueLabel {
+/**
+ * Six hex digits, no `#`. Absent when GitHub's value was anything else: it is put into a
+ * style, so nothing but a colour may pass.
+ */
+color?: (string | null)
+name: string
+}
+/**
+ * What the person may do to the issue from Rubato, per kind of change, so the page turns off
+ * only what would be refused.
+ */
+export interface ChangeOffer {
+can_comment: boolean
+can_labels: boolean
+/**
+ * Close, reopen, remove.
+ */
+can_state: boolean
+/**
+ * Title and description.
+ */
+can_text: boolean
+/**
+ * A [`reason`] for what is off: the first that applies.
+ */
+why_not?: (string | null)
+}
+/**
+ * Comment on an issue as yourself (`POST /api/issues/{owner}/{repo}/{number}/comments`,
+ * ADR 0092): posted at most once per `request_id`.
+ */
+export interface IssueComment {
+body: string
+/**
+ * A v4 uuid the page makes once per press.
+ */
+request_id: string
+}
+export interface IssueCommentResponse {
+state: CommentState
+/**
+ * The comment on GitHub, once posted.
+ */
+url?: (string | null)
+}
+/**
+ * An issue's view (`GET /api/issues/{owner}/{repo}/{number}`, ADR 0092): read from GitHub when
+ * opened, not stored. Title, body and label names are untrusted text.
+ */
+export interface IssueDetail1 {
+/**
+ * GitHub login of who wrote it; the App's own login for an issue created in Rubato.
+ */
+author: string
+/**
+ * The description, as written: Markdown, shown under ADR 0079's rules.
+ */
+body?: string
+issue: IssueRef
+labels?: IssueLabel[]
+offer: ChangeOffer
+/**
+ * Pins of the issue remain in Rubato although it is closed: *Remove* can still finish.
+ */
+pinned?: boolean
+/**
+ * When GitHub was read for this view.
+ */
+read_at: string
+/**
+ * The labels the repository has, for the edit form: one page of
+ * [`REPO_LABELS_PER_PAGE`].
+ */
+repo_labels?: IssueLabel[]
+state: IssueState
+/**
+ * GitHub's `state_reason` (`completed`, `not_planned`, `reopened`, …), when it gave one.
+ */
+state_reason?: (string | null)
+title: string
+/**
+ * When GitHub last saw it change. An edit carries it back as `base_updated_at`.
+ */
+updated_at: string
+url: string
 }
 /**
  * An issue pinned to a node or seam. The one piece of state GitHub does not hold (ADR 0008).

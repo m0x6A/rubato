@@ -255,6 +255,8 @@ fn long_running(route: &str) -> bool {
         rubato_protocol::approve::routes::PLAN_DRAFT_APPROVE,
         rubato_protocol::pulls::routes::PULLS_MERGE,
         rubato_protocol::plan_draft::routes::PLAN_IMPORT,
+        rubato_protocol::issue_change::routes::ISSUE,
+        rubato_protocol::issue_change::routes::ISSUE_COMMENTS,
     ]
     .iter()
     .any(|r| route.ends_with(r.trim_start_matches("/api")))

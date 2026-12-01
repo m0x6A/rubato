@@ -1003,6 +1003,29 @@ h3.with-action { display: flex; align-items: center; justify-content: space-betw
 .page[data-view="pull"] > *, .page[data-view="issue"] > * { max-width: 1040px; }
 .pull-body { margin: 12px 0; padding: 4px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .pull-body .md-body { max-width: none; padding: 4px 0; }
+/* An issue's description (issue #384): GitHub's facts on one line, its labels, then the text. */
+.issue-facts { margin: 0 0 8px; }
+/* The issue's own menu (close, reopen, remove), its question and what it answered. */
+.issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+/* In an issue's header the button sits at the panel's left edge: the menu opens rightward, inside the panel. */
+.issue-head .issue-actions .pin-menu-list { left: 0; right: auto; }
+.issue-actions .issue-remove-ask { flex-basis: 100%; }
+.issue-actions .issue-remove-ask p { margin: 0; }
+.issue-actions-result { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.backlog-row .issue-actions { margin-top: 0; justify-content: flex-end; }
+/* Editing an issue: one column, the description the tall field. */
+.issue-edit { display: flex; flex-direction: column; gap: 10px; }
+.issue-edit > label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.issue-edit input[type="text"], .issue-edit textarea { width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); }
+.issue-edit textarea { font-family: var(--font-mono); font-size: 12.5px; resize: vertical; }
+.issue-edit fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 0; }
+.issue-edit .labels { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.issue-edit .check { display: inline-flex; align-items: center; gap: 4px; }
+.issue-comment { margin-top: 12px; }
+.issue-comment summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.issue-comment form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.issue-comment textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.issue-label .label-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
 .page .pull-view > h3 { margin: 4px 0 8px; font-family: var(--font-ui); font-size: 20px; font-weight: 700; line-height: 1.25; text-transform: none; letter-spacing: -0.01em; color: var(--ink); }
 /* The agent's design review as a page (issue #380): a document, wider than the panel ever was. */
 .page[data-view="review"] > * { max-width: 960px; }

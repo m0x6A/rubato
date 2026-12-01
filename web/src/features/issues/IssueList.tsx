@@ -26,6 +26,8 @@ interface Props {
   onQueue?: ((issue: IssueRef, companionId: string) => void) | undefined;
   /** Write a new issue; offered beside the lists' switch. */
   onNew?: (() => void) | undefined;
+  /** Says what closing a not-pinned issue did. */
+  onNotice?: ((text: string) => void) | undefined;
 }
 
 const ORDER = ["blocked", "unknown", "building", "designing", "designed", "started", "in_review", "planned", "done"] as const;
@@ -42,7 +44,7 @@ export function notPinned(overview: Overview): number {
  * map yet) and Done. A row says where the issue stands; what else can be done with it shows when
  * the row is pointed at or focused, and dragging a row onto the map or a lane still works.
  */
-export function IssueList({ overview, me, list, onList, selection, onClearSelection, onOpen, onPin, onQueue, onNew }: Props) {
+export function IssueList({ overview, me, list, onList, selection, onClearSelection, onOpen, onPin, onQueue, onNew, onNotice }: Props) {
   // The name of this workspace, when there are several: what "counts in" is told apart from.
   const hereName = (overview.workspaces ?? []).find((w) => w.id === overview.workspace)?.name;
   const lanes = onQueue ? ownLanes(overview, me) : [];
@@ -78,7 +80,7 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
         )}
       </div>
       {list === "not-pinned" ? (
-        <Backlog backlog={overview.backlog} map={overview.map.map} onPin={onPin} lanes={lanes} queue={overview.queue ?? []} onQueue={onQueue} listedAbove={new Set(allOpen.map((i) => issueKey(i.issue)))} />
+        <Backlog backlog={overview.backlog} map={overview.map.map} onPin={onPin} lanes={lanes} queue={overview.queue ?? []} onQueue={onQueue} listedAbove={new Set(allOpen.map((i) => issueKey(i.issue)))} onNotice={onNotice} />
       ) : (
         <ul className="plain" data-testid={list === "done" ? "issues-done" : "issues-open"}>
           {issues.map((i) => (

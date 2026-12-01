@@ -17,7 +17,7 @@ import type { IssueRef, MapRef } from "../protocol.ts";
 export type IssueList = "open" | "not-pinned" | "done";
 
 /** The parts of an issue's view, one at a time; the overview is the issue's own address. */
-export type IssueSection = "overview" | "plan" | "room" | "sessions" | "pr";
+export type IssueSection = "overview" | "description" | "plan" | "room" | "sessions" | "pr";
 
 /** Which plans the board shows: those of open issues, or the finished ones. Also where a plan was opened from. */
 export type PlanList = "plans" | "plans-done";
@@ -72,7 +72,7 @@ const BOARD_DONE = "done";
 const BOARDS: Record<string, IssueFrom> = { plans: "plans", "plans-done": "plans-done", status: "status" };
 
 /** The sections of an issue's view that have a path of their own. */
-const SECTIONS: Record<string, IssueSection> = { plan: "plan", room: "room", sessions: "sessions", pr: "pr" };
+const SECTIONS: Record<string, IssueSection> = { description: "description", plan: "plan", room: "room", sessions: "sessions", pr: "pr" };
 
 function parseRef(s: string | null): MapRef | null {
   if (!s) {

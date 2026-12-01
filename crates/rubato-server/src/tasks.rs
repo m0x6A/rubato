@@ -13,9 +13,9 @@
 use crate::kernel::state::{App, LoadedMap};
 use crate::kernel::tenancy::{TenantId, WsKey};
 use crate::{
-    admin, agent_reports, approve, auth, companion_link, github_poll, launch, map, map_draft,
-    new_issue, overview, pairing, pins, plan_status, plans, pulls, queue, rooms, session_messages,
-    traffic, webhooks,
+    admin, agent_reports, approve, auth, companion_link, github_poll, issues, launch, map,
+    map_draft, new_issue, overview, pairing, pins, plan_status, plans, pulls, queue, rooms,
+    session_messages, traffic, webhooks,
 };
 use anyhow::{Result, anyhow};
 use chrono::Utc;
@@ -100,6 +100,9 @@ const MAP_RELOAD_DUE_SECS: u64 = MAP_RELOAD_SECS;
 /// After a webhook wake, wait this long to gather a burst (a push brings a check suite and
 /// several check runs), design 208 A3.
 pub const WAKE_GATHER_SECS: u64 = 2;
+/// The least time between two ticks asked for by a change made in Rubato (ADR 0092): changes
+/// inside it wait for the next one, or for the regular tick.
+pub const ON_DEMAND_GAP_SECS: u64 = 10;
 
 /// What is due at a moment of the loop (design 208 D8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -734,6 +737,14 @@ impl Poller {
             if let Err(e) = auth::sweep_tokens(app).await {
                 tracing::error!(error = %format!("{e:#}"), "sweeping user tokens failed");
             }
+            // Comments posted from Rubato more than a day ago (ADR 0092).
+            match issues::prune_comments(&app.db, app.clock.now()).await {
+                Ok(0) => {}
+                Ok(gone) => tracing::info!(gone, "issue comment records pruned"),
+                Err(e) => {
+                    tracing::error!(error = %format!("{e:#}"), "pruning issue comment records failed")
+                }
+            }
             // The dedupe rows of envelopes nobody can replay any more.
             match companion_link::sweep_events(&app.db, app.clock.now()).await {
                 Ok(0) => {}
@@ -836,6 +847,11 @@ impl Poller {
         let mut standing = github_poll::read_meta(app, issue, listed, full).await?;
         if standing == Standing::Settled && self.last_pass.contains(issue) {
             standing = Standing::JustClosed;
+        }
+        if standing == Standing::Gone {
+            self.seen.insert(issue.clone());
+            self.last_pass.remove(issue);
+            return Ok(true);
         }
         // Closed, but work is still in flight: keep reading its branch and pull request.
         let busy = live_session || github_poll::has_open_pr(app, issue).await?;
@@ -1038,6 +1054,7 @@ pub async fn run(app: App, mut shutdown: watch::Receiver<bool>) {
     } else {
         Poller::default()
     };
+    let mut last_on_demand = None;
     loop {
         if let Some(due) = cadence.at(start.elapsed().as_secs()) {
             if due.map
@@ -1066,6 +1083,20 @@ pub async fn run(app: App, mut shutdown: watch::Receiver<bool>) {
         let wait = cadence.until_next(start.elapsed().as_secs());
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
+            // A person changed an issue from Rubato (ADR 0092). With webhooks on, GitHub's
+            // delivery brings it; without, one fast tick now, at most every ON_DEMAND_GAP_SECS.
+            _ = app.poll_soon.notified(), if !webhooks_on => {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(WAKE_GATHER_SECS)) => {}
+                    _ = shutdown.changed() => return,
+                }
+                if last_on_demand.is_none_or(|t: tokio::time::Instant| t.elapsed().as_secs() >= ON_DEMAND_GAP_SECS) {
+                    last_on_demand = Some(tokio::time::Instant::now());
+                    if let Err(e) = poller.tick(&app, Lane::Fast).await {
+                        tracing::error!(error = %e, "poll on demand failed");
+                    }
+                }
+            }
             _ = app.webhook_wake.notified(), if webhooks_on => {
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(WAKE_GATHER_SECS)) => {}

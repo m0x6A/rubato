@@ -6,16 +6,18 @@
 
 use crate::kernel::state::App;
 use crate::{
-    admin, approve, auth, companion_link, import, launch, layout, map, map_draft, new_issue,
-    overview, pairing, pins, plan_drafts, pulls, queue, rooms, session_log, session_messages,
-    telemetry_relay, tenants, traffic, voice, web_link, webhooks, workspace_settings,
+    admin, approve, auth, companion_link, import, issues, launch, layout, map, map_draft,
+    new_issue, overview, pairing, pins, plan_drafts, pulls, queue, rooms, session_log,
+    session_messages, telemetry_relay, tenants, traffic, voice, web_link, webhooks,
+    workspace_settings,
 };
 use axum::Router;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post, put};
+use axum::routing::{any, delete, get, patch, post, put};
 use rubato_protocol::approve::routes as approve_routes;
 use rubato_protocol::auth::routes as auth_routes;
+use rubato_protocol::issue_change::routes as issue_change_routes;
 use rubato_protocol::issue_new::routes as issue_routes;
 use rubato_protocol::launch::routes as launch_routes;
 use rubato_protocol::layout::routes as layout_routes;
@@ -137,6 +139,17 @@ fn tenant_routes() -> Vec<TenantRoute> {
         ws(
             issue_routes::ISSUES,
             vec![(M::POST, post(new_issue::create))],
+        ),
+        ws(
+            issue_change_routes::ISSUE_COMMENTS,
+            vec![(M::POST, post(issues::comment))],
+        ),
+        ws(
+            issue_change_routes::ISSUE,
+            vec![
+                (M::GET, get(issues::issue_view)),
+                (M::PATCH, patch(issues::change)),
+            ],
         ),
         ws(
             approve_routes::PLAN_APPROVE,
@@ -658,6 +671,27 @@ mod tests {
             (Method::POST, pull_routes::PULLS_MERGE.into()),
             (
                 Method::GET,
+                issue_change_routes::ISSUE
+                    .replace("{owner}", "m0x6A")
+                    .replace("{repo}", "rubato")
+                    .replace("{number}", "1"),
+            ),
+            (
+                Method::POST,
+                issue_change_routes::ISSUE_COMMENTS
+                    .replace("{owner}", "m0x6A")
+                    .replace("{repo}", "rubato")
+                    .replace("{number}", "1"),
+            ),
+            (
+                Method::PATCH,
+                issue_change_routes::ISSUE
+                    .replace("{owner}", "m0x6A")
+                    .replace("{repo}", "rubato")
+                    .replace("{number}", "1"),
+            ),
+            (
+                Method::GET,
                 pull_routes::PULL
                     .replace("{owner}", "m0x6A")
                     .replace("{repo}", "rubato")
@@ -1153,10 +1187,15 @@ mod tests {
         let (reader2, metrics2) = metric_reader::start();
         let mut gated = AppState::new(pool2, cfg, Arc::new(FakeGitHub::new()));
         Arc::get_mut(&mut gated).unwrap().metrics = metrics2;
-        sqlx::query("INSERT INTO web_sessions (id, login, created_at) VALUES ('s1', 'old-timer', '2026-11-01T00:00:00Z')")
-            .execute(&gated.db)
-            .await
-            .unwrap();
+        // Dated now: a fixed date stops counting once the session's age passes (it did on
+        // 2026-12-01, and the answer became 401).
+        sqlx::query(
+            "INSERT INTO web_sessions (id, login, created_at) VALUES ('s1', 'old-timer', ?)",
+        )
+        .bind(crate::kernel::db::ts(chrono::Utc::now()))
+        .execute(&gated.db)
+        .await
+        .unwrap();
         let cookie = format!("rubato_session={}", gated.signer.sign("s1"));
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
             .await

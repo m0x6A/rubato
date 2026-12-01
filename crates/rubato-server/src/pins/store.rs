@@ -1,7 +1,7 @@
 //! Tables `pins` and `map_line_pins`, both per workspace (ADR 0047).
 
 use crate::kernel::db::{parse_ts, ts};
-use crate::kernel::tenancy::WsKey;
+use crate::kernel::tenancy::{TenantId, WsKey};
 use anyhow::Result;
 use rubato_protocol::{IssuePin, IssueRef, MapRef};
 use sqlx::{Row, SqlitePool};
@@ -79,6 +79,34 @@ pub async fn list_all_pins(db: &SqlitePool) -> Result<Vec<IssuePin>> {
         out.extend(list_pins(db, &WsKey::stored(tenant, w)).await?);
     }
     Ok(out)
+}
+
+/// Whether the issue is pinned to anything in any workspace of the tenant.
+pub async fn pinned_in_tenant(db: &SqlitePool, t: &TenantId, issue: &IssueRef) -> Result<bool> {
+    Ok(
+        sqlx::query("SELECT 1 FROM pins WHERE tenant_id = ? AND repo = ? AND number = ? LIMIT 1")
+            .bind(t.as_str())
+            .bind(&issue.repo)
+            .bind(issue.number as i64)
+            .fetch_optional(db)
+            .await?
+            .is_some(),
+    )
+}
+
+/// Delete every pin of the issue in every workspace of the tenant, and no other tenant's
+/// (ADR 0092: *Remove*). Its `map_line_pins` rows stay, so a `Map:` line does not pin it
+/// again (ADR 0026). Returns how many pins went.
+pub async fn remove_issue(db: &SqlitePool, t: &TenantId, issue: &IssueRef) -> Result<u64> {
+    Ok(
+        sqlx::query("DELETE FROM pins WHERE tenant_id = ? AND repo = ? AND number = ?")
+            .bind(t.as_str())
+            .bind(&issue.repo)
+            .bind(issue.number as i64)
+            .execute(db)
+            .await?
+            .rows_affected(),
+    )
 }
 
 /// Whether the issue is pinned to anything.
