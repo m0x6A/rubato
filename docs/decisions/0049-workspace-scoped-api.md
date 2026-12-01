@@ -1,6 +1,6 @@
 # 0049. Scope map routes under `/api/w/{workspace}`; team routes stay unprefixed
 
-- **Status:** accepted
+- **Status:** accepted; superseded by 0089
 - **Date:** 2026-11-14
 - **Decided by:** m0x6A, accepted 2026-11-14 by approval comment https://github.com/m0x6A/rubato/issues/89#issuecomment-6876029281 (self); drafted by agent (Claude Code, issue #89 design session)
 - **Seam:** web-server

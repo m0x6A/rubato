@@ -1,8 +1,8 @@
 # 0090. Rubato may face the internet: TLS, required secrets and rate limits off loopback
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-27
-- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345), drafting; that the demo runs on the public internet is Mattias Jonsson's choice, 2026-11-27
+- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345), drafting; that the demo runs on the public internet is Mattias Jonsson's choice, 2026-11-27; accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-01
 - **Seam:** web-server, companion-server, server-github
 - **Issue:** m0x6A/rubato#345
 

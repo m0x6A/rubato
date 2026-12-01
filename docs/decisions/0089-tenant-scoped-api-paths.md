@@ -1,8 +1,8 @@
 # 0089. Serve tenant routes under `/api/t/{tenant}`; map routes under `/api/t/{tenant}/w/{workspace}`
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-27
-- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345)
+- **Decided by:** agent (Claude Code, claude-opus-5-5, issue #345); accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-01
 - **Seam:** web-server
 - **Issue:** m0x6A/rubato#345
 
