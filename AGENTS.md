@@ -141,7 +141,7 @@ admin           people and tenants across slices: the admission adapter, the ide
 `crates/rubato-companion/src/`: composition root `lib.rs`, `main.rs`, `runtime.rs` (channels,
 task spawn with essential or best-effort flag, select arms, supervision); `kernel/` (config and
 state files, telemetry, tmux, git and `ps` adapters, `proc` for running them with a deadline,
-the `SessionInput` port whose first adapter is the tmux paste, `claude_auth` for how Claude is billed (ADR 0076), `claude` for headless `claude -p` turns as
+the `SessionInput` port whose first adapter is the tmux paste, `claude_auth` for how Claude is billed (ADR 0076), `tls` for the one TLS crypto provider (#391), `claude` for headless `claude -p` turns as
 process groups, ADR 0062);
 slices:
 

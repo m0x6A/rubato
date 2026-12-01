@@ -9,6 +9,7 @@ pub mod proc;
 pub mod ps;
 pub mod skill;
 pub mod telemetry;
+pub mod tls;
 pub mod tmux;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

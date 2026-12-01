@@ -101,6 +101,8 @@ async fn https_server(tls: TlsAcceptor) -> SocketAddr {
 
 #[test]
 fn a_server_behind_a_ca_in_the_machine_store_is_reached_and_another_is_refused() {
+    // As `main` does: a workspace build also compiles ring, and rustls then needs the choice.
+    rubato_companion::kernel::tls::install_provider();
     let trusted = ca("rubato test trusted CA");
     let other = ca("rubato test other CA");
 
