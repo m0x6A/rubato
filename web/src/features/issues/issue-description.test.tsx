@@ -85,4 +85,32 @@ describe("an issue's description (issue #384)", () => {
     rerender(<IssueDescription issue={ISSUE} active refreshKey="closed:a" />);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
+
+  it("does not read again when the overview only catches up with what was read", async () => {
+    // The overview learns the title after the first read started: it now says what GitHub
+    // said, so nothing changed on GitHub's side.
+    let answer: (r: Response) => void = () => {};
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((r) => (answer = r)));
+    const { rerender } = render(<IssueDescription issue={ISSUE} active refreshKey="open:" />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    rerender(<IssueDescription issue={ISSUE} active refreshKey="open:Close me" />);
+    answer(json(detail()));
+    await screen.findByTestId("issue-body");
+    rerender(<IssueDescription issue={ISSUE} active refreshKey="open:Close me" />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads once more when GitHub's side changed while a read ran", async () => {
+    const answers: ((r: Response) => void)[] = [];
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((r) => answers.push(r)));
+    const { rerender } = render(<IssueDescription issue={ISSUE} active refreshKey="open:Close me" />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    rerender(<IssueDescription issue={ISSUE} active refreshKey="closed:Close me" />);
+    answers[0]?.(json(detail()));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    answers[1]?.(json(detail({ state: "closed" })));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { IssueDetail, IssueLabel, IssueRef } from "../../protocol.ts";
 import { issueKey, relative } from "../../shared/format.ts";
 import { issuesApi, refusalOf } from "./api.ts";
@@ -6,6 +6,9 @@ import { IssueCommentBox } from "./IssueCommentBox.tsx";
 import { IssueEdit } from "./IssueEdit.tsx";
 
 const Markdown = lazy(() => import("../../shared/Markdown.tsx"));
+
+/** What `refreshKey` would say for an issue as GitHub showed it. */
+const seenKey = (d: IssueDetail) => `${d.state}:${d.title}`;
 
 /** A label as GitHub names it; its colour, when GitHub gave one, as a dot beside the name. */
 export function Label({ label }: { label: IssueLabel }) {
@@ -53,32 +56,57 @@ export function IssueDescription({
     }
   }, [active]);
   const key = issueKey(issue);
+  // The read of this issue (and Try again) that is running or last answered, and the
+  // `refreshKey` of what it showed. A `refreshKey` that only caught up with what was read (the
+  // overview learning the title after the first read) reads nothing more.
+  const read = useRef<{ id: string; running: boolean; seen: string | null } | null>(null);
+  const latest = useRef(refreshKey);
+  latest.current = refreshKey;
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     if (!opened) {
       return;
     }
-    let live = true;
+    const id = `${key}|${nonce}|${again}`;
+    const last = read.current;
+    if (last?.id === id && (last.running || last.seen === refreshKey)) {
+      return;
+    }
+    const asked = refreshKey;
+    read.current = { id, running: true, seen: null };
     setError(null);
     issuesApi.view(issue).then(
       (d) => {
-        if (live) {
-          setDetail(d);
-          onRead?.(d);
+        if (read.current?.id !== id) {
+          return;
+        }
+        read.current = { id, running: false, seen: seenKey(d) };
+        setDetail(d);
+        onRead?.(d);
+        // GitHub's side changed while this read ran, and not to what it showed: once more.
+        if (latest.current !== asked && latest.current !== seenKey(d)) {
+          setAgain((n) => n + 1);
         }
       },
-      (e: unknown) => live && setError(refusalOf(e).text),
+      (e: unknown) => {
+        if (read.current?.id !== id) {
+          return;
+        }
+        read.current = { id, running: false, seen: null };
+        setError(refusalOf(e).text);
+      },
     );
-    return () => {
-      live = false;
-    };
     // `key` stands for the issue.
-  }, [key, opened, refreshKey, nonce]);
+  }, [key, opened, refreshKey, nonce, again]);
 
   useEffect(() => {
     if (fresh) {
       setDetail(fresh);
       setError(null);
+      if (read.current) {
+        read.current = { ...read.current, running: false, seen: seenKey(fresh) };
+      }
     }
   }, [fresh]);
 
