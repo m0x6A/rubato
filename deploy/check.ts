@@ -20,7 +20,7 @@ export const LIVEKIT_KEYS = "${RUBATO_LIVEKIT_API_KEY}: ${RUBATO_LIVEKIT_API_SEC
 const PINNED = /^livekit\/livekit-server:v\d+\.\d+\.\d+$/;
 const PINNED_CADDY = /^caddy:\d+\.\d+\.\d+(-alpine)?$/;
 /** How the app's port is published: loopback only on a host that faces the internet (ADR 0090). */
-export const APP_PORT = "${RUBATO_APP_BIND:-0.0.0.0}:8081:8080";
+export const APP_PORT = "${RUBATO_APP_BIND:-0.0.0.0}:${RUBATO_APP_PORT:-8081}:8080";
 /** A model version as Azure names one: `2025-12-15` or `001`, never empty or `latest`. */
 const PINNED_MODEL = /^\d[\d-]*$/;
 
