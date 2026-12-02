@@ -108,14 +108,24 @@ impl Buckets {
     }
 }
 
+/// Sessions to people, with a counter of uses for forgetting the one idle longest.
+#[derive(Default)]
+struct People {
+    by_session: HashMap<String, (String, u64)>,
+    tick: u64,
+}
+
 /// What the guard holds for one server.
 pub struct Limiter {
     pub anonymous: Buckets,
     /// Per address on `/webhooks/*`.
     pub webhooks: Buckets,
     pub writes: Buckets,
-    /// Whose each web session is, as `auth` last told it: the key of a write's bucket.
-    people: Mutex<HashMap<String, String>>,
+    /// Whose each web session is, as `auth` last told it: the key of a write's bucket. Each
+    /// entry carries the tick of its last use, so the one idle longest goes when it is full.
+    people: Mutex<People>,
+    /// [`MAX_BUCKETS`]; a test lowers it.
+    pub max_people: usize,
     pub running: tokio::sync::Semaphore,
     /// Requests running now, by the key of the address they came from.
     pub per_address: Mutex<HashMap<String, u32>>,
@@ -132,7 +142,8 @@ impl Default for Limiter {
             anonymous: Buckets::new(ANONYMOUS_BURST, ANONYMOUS_REFILL_MS),
             webhooks: Buckets::new(WEBHOOK_BURST, WEBHOOK_REFILL_MS),
             writes: Buckets::new(WRITE_BURST, WRITE_REFILL_MS),
-            people: Mutex::new(HashMap::new()),
+            people: Mutex::new(People::default()),
+            max_people: MAX_BUCKETS,
             running: tokio::sync::Semaphore::new(MAX_CONCURRENT_REQUESTS),
             per_address: Mutex::new(HashMap::new()),
             max_per_address: MAX_CONCURRENT_PER_ADDRESS,
@@ -185,22 +196,29 @@ impl Limiter {
     pub fn know(&self, session: &str, person: &str) {
         let person = person.to_lowercase();
         let mut people = self.people.lock().unwrap();
-        if people.get(session) == Some(&person) {
-            return;
+        people.tick += 1;
+        let tick = people.tick;
+        // Bounded like the buckets: past the cap the session idle longest is forgotten, and
+        // learned again at its next request. Never the whole map, which would split every
+        // person with several sessions into one bucket each until each came back (#356).
+        if people.by_session.len() >= self.max_people
+            && !people.by_session.contains_key(session)
+            && let Some(oldest) = people
+                .by_session
+                .iter()
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| k.clone())
+        {
+            people.by_session.remove(&oldest);
         }
-        // Bounded like the buckets. What is dropped is learned again at that session's next
-        // request.
-        if people.len() >= MAX_BUCKETS {
-            people.clear();
-        }
-        people.insert(session.to_owned(), person);
+        people.by_session.insert(session.to_owned(), (person, tick));
     }
 
     /// The bucket a write of `session` draws on: its person's, or its own until `auth` has
     /// admitted one request of it (the first after a restart).
     pub fn writer(&self, session: &str) -> String {
-        match self.people.lock().unwrap().get(session) {
-            Some(person) => format!("person:{person}"),
+        match self.people.lock().unwrap().by_session.get(session) {
+            Some((person, _)) => format!("person:{person}"),
             None => format!("session:{session}"),
         }
     }
@@ -660,6 +678,34 @@ mod tests {
             "checked {} writes over 3 sessions of 2 people",
             WRITE_BURST + 3
         );
+    }
+
+    /// #356: past the cap the session idle longest is forgotten, never the whole map, so a
+    /// person whose two sessions keep writing keeps one bucket while other sessions churn.
+    #[test]
+    fn a_full_map_of_sessions_forgets_the_idlest_and_keeps_one_bucket_per_person() {
+        let limiter = Limiter {
+            max_people: 4,
+            ..Limiter::default()
+        };
+        limiter.know("a1", "Ada");
+        limiter.know("a2", "ada");
+        let mut checked = 0;
+        for i in 0..20 {
+            limiter.know(&format!("other-{i}"), &format!("person-{i}"));
+            assert_eq!(limiter.writer("a1"), "person:ada", "a1 after other-{i}");
+            assert_eq!(limiter.writer("a2"), "person:ada", "a2 after other-{i}");
+            limiter.know("a1", "ada");
+            limiter.know("a2", "ada");
+            checked += 2;
+        }
+        assert_eq!(limiter.people.lock().unwrap().by_session.len(), 4);
+        assert_eq!(
+            limiter.writer("other-0"),
+            "session:other-0",
+            "the idlest went"
+        );
+        println!("checked {checked} lookups past a cap of 4 sessions");
     }
 
     #[tokio::test]
