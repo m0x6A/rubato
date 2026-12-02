@@ -60,6 +60,7 @@ enum Cmd {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    rubato_companion::kernel::tls::install_provider();
     let cli = Cli::parse();
     let state_dir = cli.state_dir.clone().unwrap_or_else(state_dir);
     let (ws_path, old_name) = Workspace::resolve(cli.workspace.clone());
