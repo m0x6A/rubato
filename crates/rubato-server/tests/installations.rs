@@ -418,3 +418,83 @@ async fn repositories_added_to_an_installation_join_its_tenant() {
     tasks::Poller::default().refresh(&h.app).await.unwrap();
     assert_eq!(h.app.github.tenant_of("m0x6A/other"), None);
 }
+
+/// #348: the first start after a tenant is seeded has its installation attached and no
+/// repository of it read yet. Reading the installations at start, before the first map fetch,
+/// lets that fetch succeed at once instead of failing until the next interval.
+#[tokio::test]
+async fn at_the_first_start_the_installations_are_read_before_the_map_is_fetched() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db_url = format!("sqlite://{}/test.db?mode=rwc", tmp.path().display());
+    let pool = db::connect(&db_url).await.unwrap();
+    let acme = Arc::new(FakeGitHub::new());
+    acme.with(|g| {
+        g.installation = Some(vec![REPO.into()]);
+        g.files.insert(
+            (
+                REPO.into(),
+                "docs/design/rubato-map.yml".into(),
+                "main".into(),
+            ),
+            map_yaml(),
+        );
+        g.branches
+            .insert(REPO.into(), vec![("main".into(), "mapsha1".into())]);
+    });
+    let client = acme.clone() as Client;
+    let github = GitHubApps::installations(
+        Arc::new(FakeGitHub::new()),
+        Box::new(move |id| {
+            (id == 11)
+                .then(|| client.clone())
+                .ok_or_else(|| anyhow::anyhow!("installation {id} mints no token"))
+        }),
+    );
+    let app = AppState::with_github(pool, Config::for_tests(db_url, "m0x6A"), github);
+    let now = chrono::Utc::now();
+    let mut tx = app.db.begin().await.unwrap();
+    tenants::create_tenant(&mut tx, "acme", "acme", "op", now)
+        .await
+        .unwrap()
+        .unwrap();
+    tenants::attach_installation(&mut tx, "acme", 11, "op", now)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    tenants::load_routes(&app).await.unwrap();
+    app.set_workspaces(rubato_server::kernel::workspaces::Registry {
+        entries: vec![rubato_server::kernel::workspaces::WorkspaceEntry {
+            tenant: t("acme"),
+            id: "main".into(),
+            name: None,
+            map_repo: REPO.into(),
+            map_path: "docs/design/rubato-map.yml".into(),
+            map_ref: "main".into(),
+            map_file: None,
+            settings: Default::default(),
+        }],
+        source: rubato_server::kernel::workspaces::Source::Database,
+    });
+    let repos = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tenant_repos")
+            .fetch_one(&app.db)
+            .await
+            .unwrap()
+    };
+    assert_eq!(repos().await, 0, "as at the first start: nothing read yet");
+    // The fetch the poll loop made first, before this fix: refused.
+    let before = map::reload(&app).await;
+    assert!(
+        format!("{:#}", before.as_ref().err().unwrap()).contains("covered by no installation"),
+        "{:?}",
+        before.err()
+    );
+
+    // What main does after the routes load, before the poll loop's first map fetch.
+    tasks::read_installations(&app).await;
+    assert_eq!(repos().await, 1);
+    let loaded = map::reload(&app).await;
+    assert!(loaded.is_ok(), "the first fetch: {:?}", loaded.err());
+    println!("checked 1 installation, 1 repository, 2 map fetches (refused before, loaded after)");
+}

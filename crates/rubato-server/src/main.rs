@@ -108,6 +108,8 @@ async fn main() -> Result<()> {
     state.set_admission(std::sync::Arc::new(rubato_server::admin::Admission));
     rubato_server::tenants::start(&state).await?;
     rubato_server::tenants::load_routes(&state).await?;
+    // Before the first map fetch and graph build, which need them (#348).
+    tasks::read_installations(&state).await;
     rubato_server::auth::start(&state).await;
     rubato_server::kernel::workspaces::report(&state).await?;
     map::warm(&state).await?;
