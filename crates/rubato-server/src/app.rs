@@ -1469,7 +1469,7 @@ mod tests {
     async fn send_env(ws: &mut Socket, seq: u64, message: serde_json::Value) {
         use futures_util::SinkExt;
         let env =
-            serde_json::json!({"seq": seq, "sent_at": "2026-11-15T12:00:00Z", "message": message});
+            serde_json::json!({"seq": seq, "sent_at": chrono::Utc::now(), "message": message});
         ws.send(tokio_tungstenite::tungstenite::Message::Text(
             env.to_string().into(),
         ))
@@ -1992,7 +1992,7 @@ mod tests {
         // Over 4 MiB: the socket ends, counted once.
         let huge = "x".repeat(5 * 1024 * 1024);
         // The server stops reading at the cap, so the send itself may see the reset.
-        let env = serde_json::json!({"seq": 3, "sent_at": "2026-11-15T12:00:00Z",
+        let env = serde_json::json!({"seq": 3, "sent_at": chrono::Utc::now(),
             "message": {"type": "hook", "session_id": huge}});
         let sent = futures_util::SinkExt::send(
             &mut ws,
