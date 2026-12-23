@@ -61,6 +61,7 @@ async fn cycle(
     last_snapshot: &mut Option<Vec<SessionState>>,
     span: &tracing::Span,
 ) -> Result<()> {
+    let known = registry.lock().await.pane_ids();
     let t = tmux.clone();
     let panes = tokio::task::spawn_blocking(move || t.panes()).await?;
     let wrapped = match &panes {
@@ -80,7 +81,7 @@ async fn cycle(
                     })
                     .count();
                 span.record("rubato.reconcile.panes", agents as u64);
-                reg.apply_panes_with(&p, &wrapped, now);
+                reg.apply_panes_with(&p, &wrapped, &known, now);
             }
             Err(e) => {
                 span.record("otel.status_code", "ERROR");

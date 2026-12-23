@@ -364,6 +364,26 @@ mod tests {
         assert_eq!(r.snapshot()[0].issue, Some(cmd.issue));
     }
 
+    /// Launches one after another: the pane list was read before this one's pane was made. The
+    /// session goes on, and ends once a later list lacks its pane.
+    #[test]
+    fn a_launch_recorded_while_tmux_answered_is_not_ended_by_the_older_list() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 23, 12, 0, 0).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = command();
+        let mut r = Registry::new(Uuid::nil(), "m0x6A");
+        let known = r.pane_ids();
+        r.apply_launch(&cmd, "%7", "rubato-27", dir.path(), now);
+        r.apply_panes_with(&[], &Default::default(), &known, now);
+        assert!(
+            r.assignment_of(cmd.id).is_some(),
+            "its agent is still known"
+        );
+        let known = r.pane_ids();
+        r.apply_panes_with(&[], &Default::default(), &known, now);
+        assert!(r.assignment_of(cmd.id).is_none(), "the pane is gone");
+    }
+
     #[test]
     fn an_older_session_on_the_same_pane_is_still_retired() {
         let now = Utc.with_ymd_and_hms(2026, 11, 10, 12, 0, 0).unwrap();
