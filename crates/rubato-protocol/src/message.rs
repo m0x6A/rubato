@@ -47,6 +47,8 @@ pub mod capability {
     /// Companion: it serves MCP to its launched sessions and takes `ServerMessage::PlanStatus`.
     /// Server: it takes `CompanionMessage::AgentReport` (ADR 0071). One name both ways.
     pub const AGENT_MCP: &str = "agent_mcp";
+    /// The server takes `CompanionMessage::AgentQuestion` and sends `PlanStatus.team` (ADR 0093).
+    pub const TOPICS: &str = "topics";
     /// Companion: its orchestrator flag is on and it serves the fleet tools to a lead launch.
     /// Server: `RUBATO_ORCHESTRATOR=1`; it takes `FleetRequest` and sends `FleetResult` (ADR 0072).
     pub const FLEET: &str = "fleet";
@@ -99,6 +101,9 @@ pub enum CompanionMessage {
     /// What a launched session's agent said it is doing, through MCP (ADR 0071). Sent only to a
     /// server that announced `agent_mcp`.
     AgentReport(AgentReport),
+    /// A launched agent's question for the team, through MCP (ADR 0093). Sent only to a server
+    /// that announced `topics`.
+    AgentQuestion(crate::topic::AgentQuestion),
     /// A lead launch's fleet tool call (ADR 0072). Sent only to a server that announced `fleet`,
     /// only while the link is up, and never kept in the outbox.
     FleetRequest(crate::fleet::FleetRequest),
@@ -131,6 +136,9 @@ pub enum ServerMessage {
     PlanStatus(Box<PlanStatus>),
     /// The answer to one `FleetRequest` (ADR 0072). Sent only to a companion that announced `fleet`.
     FleetResult(Box<crate::fleet::FleetResult>),
+    /// Whether an `AgentQuestion` was put to the team (ADR 0093). Sent only to a companion that
+    /// sent one.
+    AgentQuestionResult(crate::topic::AgentQuestionResult),
     /// Every context graph source the companion may hold (ADR 0086). Sent only to a companion
     /// that announced `context_graph` and whose owner may read the graph.
     GraphSources(crate::graph::GraphSources),

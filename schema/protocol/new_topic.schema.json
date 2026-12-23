@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NewTopic",
+  "description": "`POST` `routes::TOPICS`.",
+  "type": "object",
+  "properties": {
+    "asked_of": {
+      "description": "Members of the team. Empty: the people the map names for the part, the draft's owner for\nchanges, or the person who raised it.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "draft": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TopicDraft"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "description": "Made by the browser, so a retry of the same request raises the topic once.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "issue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IssueRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/IssueRef"
+      }
+    },
+    "kind": {
+      "$ref": "#/$defs/TopicKind"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "part": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "text"
+  ],
+  "$defs": {
+    "IssueRef": {
+      "description": "A GitHub issue, addressed as `owner/name#number`.",
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "Issue number within the repository.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "repo": {
+          "description": "Repository in `owner/name` form.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ]
+    },
+    "TopicDraft": {
+      "description": "The place in a draft a topic is about.",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "quote": {
+          "description": "The words it is about, as they were in that revision.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rev": {
+          "description": "The revision the person was reading.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "section": {
+          "description": "The heading of the plan it is about; absent for the whole plan.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "branch",
+        "rev"
+      ]
+    },
+    "TopicKind": {
+      "oneOf": [
+        {
+          "description": "Something a person or an agent needs answered, with options when there are some.",
+          "type": "string",
+          "const": "question"
+        },
+        {
+          "description": "A person asks the draft's owner to change it before it is approved.",
+          "type": "string",
+          "const": "changes"
+        },
+        {
+          "description": "A person asks named people to look at a draft.",
+          "type": "string",
+          "const": "review"
+        },
+        {
+          "description": "The wording two or more plans hold to on one seam, agreed by name.",
+          "type": "string",
+          "const": "agreement"
+        },
+        {
+          "description": "Why a group of issues exists. It waits for nobody.",
+          "type": "string",
+          "const": "goal"
+        }
+      ]
+    }
+  }
+}

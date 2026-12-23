@@ -38,6 +38,7 @@ pub mod session_log;
 pub mod session_message;
 pub mod telemetry_relay;
 pub mod tenant;
+pub mod topic;
 pub mod traffic;
 pub mod voice;
 pub mod web_link;
@@ -137,6 +138,11 @@ pub use session_message::{
 pub use tenant::{
     AccountType, AdminInstallation, AdminTenant, InstallationState, InviteRequest, MemberView,
     NewTenant, PurgeReport, Role, RoleChange, TenancyRefusal, TenantInfo, is_tenant_id,
+};
+pub use topic::{
+    AgentQuestion, AgentQuestionResult, NewTopic, TeamAgreement, TeamAnswer, TeamChange,
+    TeamContext, TeamGoal, TeamSaid, Topic, TopicAct, TopicActed, TopicDraft, TopicKind,
+    TopicOutcome, TopicReply, TopicState, TopicsView, UnreadRoom, WaitingCall,
 };
 pub use traffic::{
     DiscrepancyKey, DismissRequest, GhostEdge, GhostPart, LastSeen, ObservedTraffic, SeamTraffic,

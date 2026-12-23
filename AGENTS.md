@@ -121,7 +121,8 @@ session_log     prompts and last replies of launched sessions   session_log_entr
 github_poll     issue reads, open issues and pulls, placement   pull_requests, decisions, issue_meta, open_issues, issue_suggestions, backlog_repos, uncovered_repos, plan_signals, repo_pulls, repo_pulls_status
 pulls           a pull request's view, its workflow runs on demand (ADR 0091), merging as the person    pr_merges
 import          a plan written outside Rubato becomes your draft  (none)
-rooms           a plan's room: messages, seam notices, agents called in, turns  room_messages, room_agents, room_requests
+rooms           a plan's room, and the issue's own before there is a plan (ADR 0093): messages, one notice per seam, agents called in, turns, how far each person has read  room_messages, room_agents, room_requests, room_reads
+topics          what the team and its agents work out: questions, changes asked of a draft, requests to look, agreements on a seam, goals; whom each waits for, derived; passed on to an agent only by its owner (ADR 0093)  topics, topic_issues, topic_agrees, topic_replies
 voice           a room's voice channel: LiveKit token, utterances in, spoken replies out  (none; clips in memory)
 telemetry_relay  the web's own spans, rewritten and forwarded over OTLP (ADR 0082)   (none; token buckets in memory)
 traffic         observed calls per seam from a traffic report, dismissed discrepancies   traffic_dismissals (latest report in memory)
@@ -155,7 +156,7 @@ spend          transcript cost, spend cap, CapHit                               
 stale          heartbeat, stale sessions                                          heartbeat, sweep (essential)
 session_input  SessionMessage: own user, launched here, idle, typed once; stop    session input task (essential)
 plan_mirror    plan bundle of a launched session at settle points                 plan mirror task (essential)
-agent_mcp      MCP for launched sessions: get_assignment, report_status, plan_status; a lead's fleet tools; the read-only graph tools, also on /mcp/read and over stdio (`rubato-companion mcp`) for sessions started by hand (ADR 0086)  report drain (essential), not-initialized watch (best-effort)
+agent_mcp      MCP for launched sessions: get_assignment, report_status, plan_status, team_context, ask_question (ADR 0093); a lead's fleet tools; the read-only graph tools, also on /mcp/read and over stdio (`rubato-companion mcp`) for sessions started by hand (ADR 0086)  report drain (essential), not-initialized watch (best-effort)
 graph          this machine's copy of the context graph: fetch, check, apply; the file graph.sqlite (ADR 0086)  graph sync (best-effort)
 ```
 <!-- /slices -->
@@ -188,7 +189,8 @@ plans       the plans board: waiting for approval, and approved and being built;
 repos       connected repos and how fresh each context graph source is, loose sessions; one repo: what it provides, its open pull requests and issues  (none)
 pulls       a repo's pull requests, a pull request's view as a page of its own, also from its issue, its description as Markdown (issue #382), merge as yourself  GET /api/pulls/:owner/:repo/:number, GET /api/pulls/:owner/:repo/:number/runs, POST /api/pulls/merge
 status      every open issue with its pull requests and the workflow step each is on, failed first; a page of its own beside the map, a table across the window (ADR 0091, issue #378)  (none; asks pulls for the runs)
-room        a plan's room: messages, notices, agents called in; its voice channel behind the voice flag  GET /api/room, POST /api/room/messages, POST, DELETE /api/room/agents, POST /api/room/requests/:id, POST /api/room/voice/token, utterance, join-failed, GET /api/room/voice/speech/:id
+room        an issue's room from the start, and its plan's: messages, seam notices on one line, agents called in; its voice channel behind the voice flag  GET /api/room, POST /api/room/messages, /read, POST, DELETE /api/room/agents, POST /api/room/requests/:id, POST /api/room/voice/token, utterance, join-failed, GET /api/room/voice/speech/:id
+topics      Needs you, a page of its own beside the map: what waits for you, counted in the title, notified when asked to; a topic's card with its acts, the forms that ask, goals, agreements on a seam (ADR 0093)  GET, POST /api/topics, POST /api/topics/:id
 workspaces  which application the map shows: the workspace menu, with the map's commit  (none; map calls go under /api/t/{tenant}/w/{ws})
 tenants     which tenant the page shows (chosen in the account menu); a tenant's members: invite by GitHub login, roles, remove (ADR 0087, 0088)  GET, POST /api/t/{tenant}/members; PUT, DELETE /api/t/{tenant}/members/:github_id
 admin       the operator's page: tenants, the App's installations, attach, detach, purge, name an admin  GET /api/admin/installations; GET, POST /api/admin/tenants; DELETE /api/admin/tenants/:tenant; POST, DELETE /api/admin/tenants/:tenant/installations/:id; POST /api/admin/installations/:id/purge; POST /api/admin/tenants/:tenant/admins
@@ -222,9 +224,10 @@ progress   derive_progress, is_finished, Overview, IssueSummary (with closed and
 pulls      OpenPull, RepoPulls, PullDetail, PullRuns, WorkflowRun, RunPoint, RunsSource, MergeOffer, PlanGate, plan_gate, merge_refusal, MergeRequest, MergeResponse, reasons, limits; PULL, PULL_RUNS, PULLS_MERGE
 queue      QueuedIssue, QueueRequest, QueueOrder; QUEUE
 fleet      LaunchRole, FleetRequest, FleetAction, FleetResult, FleetOutcome, FleetEntry, LeadView, LEAD_HEADER, reasons, limits (ADR 0072; capability fleet)
-room       RoomMessage (with spoken), RoomAgent, RoomRequest, RoomView, RoomKey, RoomReply, call-in types, addressed_handles, reasons; ROOM, ROOM_MESSAGES, ROOM_AGENTS, ROOM_REQUEST
+room       RoomMessage (with spoken), RoomAgent, RoomRequest, RoomView, RoomKey, RoomReply, call-in types, addressed_handles, ISSUE_ROOM, reasons; ROOM, ROOM_MESSAGES, ROOM_READ, ROOM_AGENTS, ROOM_REQUEST
 telemetry_relay  the web span relay's limits (ADR 0082); TELEMETRY_TRACES
 traffic    TrafficReport (with SeenEdge, ADR 0083), ObservedTraffic (with LastSeen), SeamTraffic, UndeclaredEdge, GhostPart, GhostEdge, TrafficEnd, DiscrepancyKey, TrafficDismissal, DismissRequest, derive_traffic, limits; TRAFFIC_DISMISSALS
+topic      Topic, TopicKind, TopicState, TopicDraft, TopicReply, TopicOutcome, NewTopic, TopicAct, TopicActed, TopicsView, UnreadRoom, WaitingCall, AgentQuestion, AgentQuestionResult, TeamContext, waits_for, pass_by, act_refusal, reasons, limits; TOPICS, TOPIC (ADR 0093; capability topics)
 voice      VoiceTokenRequest, VoiceToken, UtteranceQuery, VoiceJoinFailed, VoiceAvailability, join_reason, reasons, limits; VOICE_TOKEN, VOICE_UTTERANCE, VOICE_SPEECH, VOICE_JOIN_FAILED
 web_link   WebEvent (with its tenant); WEB_WS, CLOSE_NOT_A_MEMBER
 workspace  WorkspaceInfo, DEFAULT_WORKSPACE, is_workspace_id; WORKSPACES, scoped (tenant, workspace, route)
@@ -317,6 +320,7 @@ Runaway token spend is the new memory leak. Cost per issue, per node and per sea
 - A plan whose committed approval record differs from Rubato's.
 - Headless turns killed for running too long or too quiet, or left over from a companion restart (`HeadlessTurnsKilled`; never a stop or a cap hit).
 - A speech provider failing every call for 10 minutes while people use voice (`SpeechProviderFailing`, ADR 0073).
+- A question a live agent asked that nobody has answered for 4 hours (`AgentQuestionWaiting`, ADR 0093).
 - A lead agent's request refused for touching another person's agent, or for a forged identity (`FleetCrossOwner`, ADR 0072).
 - A GitHub App webhook that has stopped delivering while the catch-up poll finds changes, or a delivery not applied for 5 minutes (`GitHubWebhooksSilent`, `GitHubWebhooksStuck`, ADR 0074).
 - A context graph source that no tick has found current for three regeneration intervals, while its flag is on (`ContextGraphStale`, ADR 0084).

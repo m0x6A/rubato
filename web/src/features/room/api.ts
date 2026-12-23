@@ -14,6 +14,8 @@ export const roomApi = {
   get: (k: RoomKey) => request<RoomView>("GET", inTenant("/api/room") + `?${new URLSearchParams({ repo: k.repo, number: String(k.number), branch: k.branch }).toString()}`),
   /** The new message, 201. */
   post: (req: RoomPostRequest) => request<RoomMessage | undefined>("POST", inTenant("/api/room/messages"), req),
+  /** The person has read the room, and the issue's own before it (ADR 0093). */
+  read: (k: RoomKey) => request<unknown>("POST", inTenant("/api/room/read"), k),
   /** The owner's own launch joins at once; anyone else's call is a request (PR 11). */
   callIn: (req: CallInRequest) => request<CallInResponse>("POST", inTenant("/api/room/agents"), req),
   /** Its owner, or whoever called it in. */
@@ -40,7 +42,7 @@ function serverReason(e: unknown): string | null {
 export const REFUSAL_TEXT: Record<string, string> = {
   empty: "The message is empty",
   too_long: "The message is longer than the room takes",
-  no_plan: "This branch has no plan or draft, so it has no room",
+  no_plan: "Rubato does not know this issue, or this branch has no plan",
   not_this_plan: "That session is not one of this plan's on its branch",
   already_in: "That agent is in the room already",
   not_yours: "Only the owner, the asker or whoever called the agent in may do that",

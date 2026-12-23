@@ -13,6 +13,8 @@ export function resourceKey(r: WebResource): string {
       return `${r.kind}:${r.draft_id}`;
     case "room":
       return `${r.kind}:${r.repo}#${r.number}:${r.branch}`;
+    case "topics":
+      return r.kind;
   }
 }
 

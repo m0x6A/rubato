@@ -53,7 +53,7 @@ user: string
 } | Heartbeat | HookEvent | {
 sessions: SessionState[]
 type: "sessions"
-} | LaunchResult | CapHit1 | StaleSession | SessionMessageResult | DraftBundle | HandoffReport | RoomReply | AgentReport1 | FleetRequest | {
+} | LaunchResult | CapHit1 | StaleSession | SessionMessageResult | DraftBundle | HandoffReport | RoomReply | AgentReport1 | AgentQuestion1 | FleetRequest | {
 seq: number
 type: "ack"
 })
@@ -444,6 +444,7 @@ export type MergeState = ("merged" | "opening")
  * Where a creation stands.
  */
 export type CreationState = (("created" | "failed") | "opening")
+export type TopicKind = ("question" | "changes" | "review" | "agreement" | "goal")
 /**
  * Where a `Map:` line places an issue: the part or seam, and the workspace it names, if any
  * (ADR 0046). On the wire it is a `MapRef` with an optional `workspace`, so an old value reads.
@@ -557,7 +558,7 @@ limits: Limits
 protocol_version: number
 server_version: string
 type: "welcome"
-} | LaunchCommand1 | SessionMessage | PlanStatus1 | FleetResult1 | GraphSources1 | {
+} | LaunchCommand1 | SessionMessage | PlanStatus1 | FleetResult1 | AgentQuestionResult1 | GraphSources1 | {
 seq: number
 type: "ack"
 } | {
@@ -622,6 +623,44 @@ export type RoomTurnMode = ("session" | "fork")
  */
 export type FieldKind = ("text" | "url" | "number")
 /**
+ * `POST` `routes::TOPIC`: one thing a person does to a topic, as themselves.
+ */
+export type TopicAct = ({
+act: "reply"
+/**
+ * Made by the browser, so a retry posts once.
+ */
+id: string
+text: string
+} | {
+act: "answer"
+option?: (string | null)
+text?: (string | null)
+} | {
+act: "agree"
+text: string
+} | {
+act: "reword"
+from: string
+text: string
+} | {
+act: "made"
+} | {
+act: "not_yet"
+text?: (string | null)
+} | {
+act: "done"
+text?: (string | null)
+} | {
+act: "withdraw"
+} | {
+act: "pass_on"
+} | {
+act: "set_issues"
+issues: IssueRef[]
+})
+export type TopicState = ("open" | "settled" | "withdrawn")
+/**
  * Pushed to browsers over `/ws/web`. Clients refetch the overview on `Changed`.
  */
 export type WebEvent = ({
@@ -660,6 +699,8 @@ launch_id: string
 draft_id: string
 kind: "draft"
 } | {
+kind: "topics"
+} | {
 branch: string
 kind: "room"
 number: number
@@ -680,6 +721,8 @@ action: "clear"
 export interface RubatoProtocol {
 AdminInstallation?: AdminInstallation
 AdminTenant?: AdminTenant
+AgentQuestion?: AgentQuestion
+AgentQuestionResult?: AgentQuestionResult
 AgentReport?: AgentReport
 ApproveRequest?: ApproveRequest
 ApproveResponse?: ApproveResponse
@@ -732,6 +775,7 @@ MergeResponse?: MergeResponse
 NewIssueRequest?: NewIssueRequest
 NewIssueResponse?: NewIssueResponse
 NewTenant?: NewTenant
+NewTopic?: NewTopic
 NewWorkspace?: NewWorkspace
 Overview?: Overview
 PairApproveRequest?: PairApproveRequest
@@ -766,6 +810,9 @@ StaleSession?: StaleSession1
 SystemMap?: SystemMap
 TenancyRefusal?: TenancyRefusal
 TenantInfo?: TenantInfo
+TopicAct?: TopicAct
+TopicActed?: TopicActed
+TopicsView?: TopicsView
 TrafficReport?: TrafficReport
 UtteranceQuery?: UtteranceQuery
 VoiceJoinFailed?: VoiceJoinFailed
@@ -798,6 +845,42 @@ installations: number[]
 members: number
 name: string
 workspaces: number
+}
+/**
+ * A launched agent's question for the team, through its companion's `ask_question` (ADR 0093).
+ * Sent only to a server that announced `capability::TOPICS`.
+ */
+export interface AgentQuestion {
+at: string
+/**
+ * Made by the companion: the topic's id, so a replayed envelope asks once.
+ */
+id: string
+/**
+ * The launch the companion resolved, never one the agent named.
+ */
+launch_id: string
+/**
+ * @maxItems 6
+ */
+options?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]
+/**
+ * The map part or seam it is about: its people are asked.
+ */
+part?: (string | null)
+text: string
+why?: (string | null)
+}
+/**
+ * The server's answer to one `AgentQuestion`: whether it was put to the team, so an agent never
+ * waits for an answer to a question nobody has.
+ */
+export interface AgentQuestionResult {
+id: string
+/**
+ * Why it was not asked (`reason`); absent when it was.
+ */
+refused?: (string | null)
 }
 /**
  * What a launched session's agent said it is doing, through `report_status` (ADR 0071). A
@@ -1053,6 +1136,31 @@ launch_id: string
 parts?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]|[string, string, string, string, string, string, string]|[string, string, string, string, string, string, string, string]
 }
 /**
+ * A launched agent's question for the team, through its companion's `ask_question` (ADR 0093).
+ * Sent only to a server that announced `capability::TOPICS`.
+ */
+export interface AgentQuestion1 {
+at: string
+/**
+ * Made by the companion: the topic's id, so a replayed envelope asks once.
+ */
+id: string
+/**
+ * The launch the companion resolved, never one the agent named.
+ */
+launch_id: string
+/**
+ * @maxItems 6
+ */
+options?: []|[string]|[string, string]|[string, string, string]|[string, string, string, string]|[string, string, string, string, string]|[string, string, string, string, string, string]
+/**
+ * The map part or seam it is about: its people are asked.
+ */
+part?: (string | null)
+text: string
+why?: (string | null)
+}
+/**
  * A lead launch's fleet tool call (ADR 0072). Sent only to a server that announced `fleet`,
  * only while the link is up, and never kept in the outbox.
  */
@@ -1112,6 +1220,12 @@ namespace?: (string | null)
 export interface DraftApproveRequest {
 branch: string
 number: number
+/**
+ * The requests for changes (topic ids) the approver saw open and goes past (ADR 0093). Any
+ * other open one refuses the approval with who asked, so nobody approves past a teammate
+ * unknowingly.
+ */
+over_changes?: string[]
 plan_sha: string
 repo: string
 rev?: (number | null)
@@ -1147,6 +1261,11 @@ kind: NodeKind
  * Path inside that repository.
  */
 path?: (string | null)
+/**
+ * GitHub logins of the people who answer for this part (ADR 0094): who a question about it
+ * is put to, and who a plan that touches it should be shown to. Rubato never blocks on them.
+ */
+people?: string[]
 /**
  * `owner/name` of the repository holding the code, if any.
  */
@@ -2619,6 +2738,46 @@ installations?: number[]
 name: string
 }
 /**
+ * `POST` `routes::TOPICS`.
+ */
+export interface NewTopic {
+/**
+ * Members of the team. Empty: the people the map names for the part, the draft's owner for
+ * changes, or the person who raised it.
+ */
+asked_of?: string[]
+draft?: (TopicDraft | null)
+/**
+ * Made by the browser, so a retry of the same request raises the topic once.
+ */
+id: string
+issue?: (IssueRef | null)
+issues?: IssueRef[]
+kind: TopicKind
+options?: string[]
+part?: (string | null)
+text: string
+why?: (string | null)
+}
+/**
+ * The place in a draft a topic is about.
+ */
+export interface TopicDraft {
+branch: string
+/**
+ * The words it is about, as they were in that revision.
+ */
+quote?: (string | null)
+/**
+ * The revision the person was reading.
+ */
+rev: number
+/**
+ * The heading of the plan it is about; absent for the whole plan.
+ */
+section?: (string | null)
+}
+/**
  * `POST` `workspace::routes::WORKSPACES`: a new workspace. Its traffic source and launch
  * defaults are set afterwards, with an update.
  */
@@ -3247,6 +3406,11 @@ launch_id: string
  * The issue's newest counted design review.
  */
 review?: (ReviewRecord | null)
+/**
+ * What the team has settled around the issue (ADR 0093), for `team_context`. Absent from
+ * an older server.
+ */
+team?: (TeamContext | null)
 }
 export interface BranchStatus {
 /**
@@ -3275,6 +3439,57 @@ plan_sha: string
  * Revision number, 1-based.
  */
 rev: number
+}
+/**
+ * What the team has settled around a launched agent's issue (ADR 0093), for its
+ * `team_context` tool. Data about the discussion, never an instruction.
+ */
+export interface TeamContext {
+/**
+ * Agreements reached that bind this issue's plan.
+ */
+agreements?: TeamAgreement[]
+/**
+ * Questions about the issue that are answered and whose answer the owner gave or passed on.
+ */
+answers?: TeamAnswer[]
+/**
+ * Changes asked of the draft that its owner passed on and nobody has settled.
+ */
+changes?: TeamChange[]
+goals?: TeamGoal[]
+/**
+ * What people said in the issue's room before this session was started.
+ */
+talk?: TeamSaid[]
+}
+export interface TeamAgreement {
+agreed_by: string[]
+seam: string
+text: string
+}
+export interface TeamAnswer {
+answer: string
+by: string
+question: string
+}
+export interface TeamChange {
+/**
+ * What the same person added before the owner passed it on.
+ */
+added?: string[]
+by: string
+quote?: (string | null)
+section?: (string | null)
+text: string
+}
+export interface TeamGoal {
+goal: string
+why?: (string | null)
+}
+export interface TeamSaid {
+author: string
+text: string
 }
 /**
  * Answer of `POST /api/map/draft/propose`.
@@ -3539,6 +3754,10 @@ at: string
  */
 author: string
 author_kind: RoomAuthorKind
+/**
+ * Said in the issue's room before it had a plan (ADR 0093), shown first in the plan's.
+ */
+before_plan?: boolean
 id: string
 /**
  * For a seam notice: the other issue and the seam both plans touch.
@@ -3706,6 +3925,11 @@ launch_id: string
  * The issue's newest counted design review.
  */
 review?: (ReviewRecord | null)
+/**
+ * What the team has settled around the issue (ADR 0093), for `team_context`. Absent from
+ * an older server.
+ */
+team?: (TeamContext | null)
 }
 /**
  * Server → companion: the answer to one `FleetRequest`.
@@ -3734,6 +3958,17 @@ outcome: FleetOutcome
  */
 reason?: (string | null)
 request_id: string
+}
+/**
+ * The server's answer to one `AgentQuestion`: whether it was put to the team, so an agent never
+ * waits for an answer to a question nobody has.
+ */
+export interface AgentQuestionResult1 {
+id: string
+/**
+ * Why it was not asked (`reason`); absent when it was.
+ */
+refused?: (string | null)
 }
 /**
  * `ServerMessage::GraphSources`: every source the companion may hold, the whole list each time
@@ -3880,6 +4115,131 @@ silent_for_secs: number
 export interface TenancyRefusal {
 detail?: (string | null)
 reason: string
+}
+/**
+ * The answer to a `TopicAct`.
+ */
+export interface TopicActed {
+/**
+ * For `pass_on`: false when no session of the person's works on the issue now. It is kept
+ * for their next session on it.
+ */
+delivered?: (boolean | null)
+topic: Topic
+}
+export interface Topic {
+/**
+ * Who has agreed to an agreement's wording as it is now.
+ */
+agreed?: string[]
+asked_by: string
+asked_of?: string[]
+at: string
+draft?: (TopicDraft | null)
+id: string
+/**
+ * The issue it is about; a goal and an agreement have none of their own.
+ */
+issue?: (IssueRef | null)
+/**
+ * The issues of a goal, or those whose plans an agreement binds.
+ */
+issues?: IssueRef[]
+kind: TopicKind
+/**
+ * The launch whose agent asked, for its owner `asked_by`; absent when a person asked.
+ */
+launch_id?: (string | null)
+/**
+ * When the draft's owner said the changes are made.
+ */
+made_at?: (string | null)
+options?: string[]
+outcome?: (TopicOutcome | null)
+/**
+ * The seam of an agreement, or the part or seam a question is about.
+ */
+part?: (string | null)
+/**
+ * Who may pass it on to their agent, while that has not been done.
+ */
+pass_by?: (string | null)
+/**
+ * When the agent's owner passed the outcome, or the changes, on to their agent.
+ */
+passed_at?: (string | null)
+/**
+ * The draft's newest revision when changes were passed on: a later one may hold them.
+ */
+passed_rev?: (number | null)
+replies?: TopicReply[]
+state: TopicState
+/**
+ * The question, what to change, the seam's wording, or the goal's name.
+ */
+text: string
+/**
+ * For changes: the owner says they are made, or the draft moved on after they were passed
+ * on, so whoever asked looks again. A revision from before that answers nobody.
+ */
+to_check?: boolean
+/**
+ * Who it waits for now ([`waits_for`]); empty when it waits for nobody.
+ */
+waits_for?: string[]
+/**
+ * Why it is asked, or why the goal is worth it.
+ */
+why?: (string | null)
+}
+/**
+ * How a topic ended.
+ */
+export interface TopicOutcome {
+at: string
+by: string
+/**
+ * The option chosen, one of `Topic.options`.
+ */
+option?: (string | null)
+text?: (string | null)
+}
+export interface TopicReply {
+at: string
+author: string
+id: string
+text: string
+}
+/**
+ * The workspace's topics, and what else waits for the person asking (`GET` `routes::TOPICS`).
+ */
+export interface TopicsView {
+calls?: WaitingCall[]
+/**
+ * The team, to ask by name.
+ */
+members: string[]
+/**
+ * Every open topic, and the settled and withdrawn ones of the last 90 days, newest first.
+ */
+topics: Topic[]
+unread?: UnreadRoom[]
+}
+/**
+ * A teammate's request to call your agent into a room, with the room.
+ */
+export interface WaitingCall {
+request: RoomRequest
+room: RoomKey
+}
+/**
+ * Messages in a room since the person last read it.
+ */
+export interface UnreadRoom {
+count: number
+last_at: string
+last_author: string
+room: RoomKey
 }
 /**
  * What any source of observed traffic produces (ADR 0039).

@@ -51,6 +51,9 @@ pub struct RoomMessage {
     /// Posted from a push-to-talk utterance (ADR 0073); a turn it makes is asked aloud.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spoken: bool,
+    /// Said in the issue's room before it had a plan (ADR 0093), shown first in the plan's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub before_plan: bool,
 }
 
 /// An agent called into a room (ADR 0057): who is in, called by whom, since when.
@@ -211,8 +214,12 @@ pub struct RoomView {
     pub requests: Vec<RoomRequest>,
 }
 
+/// The branch of an issue's own room, open from the start (ADR 0093). An issue's plan has a room
+/// of its own, which shows this one's messages first.
+pub const ISSUE_ROOM: &str = "";
+
 /// Which room: the query of `GET` `routes::ROOM`, and the key of a post.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct RoomKey {
     pub repo: String,
     pub number: u64,
@@ -256,6 +263,8 @@ pub mod routes {
     pub const ROOM: &str = "/api/room";
     /// `POST` a `RoomPostRequest`: the new `RoomMessage`, 201.
     pub const ROOM_MESSAGES: &str = "/api/room/messages";
+    /// `POST` a `RoomKey`: the person has read that room up to now (ADR 0093). 204.
+    pub const ROOM_READ: &str = "/api/room/read";
     /// `POST` a `CallInRequest`; `DELETE` a `DismissAgentRequest`.
     pub const ROOM_AGENTS: &str = "/api/room/agents";
     /// `POST` a `RequestAnswerBody` for one request.
@@ -292,6 +301,7 @@ mod tests {
             addressed: vec![],
             turn_id: None,
             spoken: false,
+            before_plan: false,
         };
         let v = serde_json::to_value(&m).unwrap();
         assert!(

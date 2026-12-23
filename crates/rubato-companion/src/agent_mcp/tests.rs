@@ -211,14 +211,9 @@ async fn a_call_naming_another_issue_is_refused_and_counted() {
     );
 }
 
-#[tokio::test]
-async fn plan_status_is_unknown_until_pushed_and_keeps_the_newest() {
-    let w = world(Utc::now(), false).await;
-    assert_eq!(
-        body(&w.call(7, "plan_status", json!({})).await)["status"],
-        "unknown"
-    );
-    let status = |at: DateTime<Utc>, sha: &str| PlanStatus {
+fn status(at: DateTime<Utc>, sha: &str) -> PlanStatus {
+    PlanStatus {
+        team: None,
         launch_id: Uuid::from_u128(7),
         as_of: at,
         draft: None,
@@ -228,7 +223,16 @@ async fn plan_status_is_unknown_until_pushed_and_keeps_the_newest() {
             sha: sha.into(),
             carries_approval: false,
         }),
-    };
+    }
+}
+
+#[tokio::test]
+async fn plan_status_is_unknown_until_pushed_and_keeps_the_newest() {
+    let w = world(Utc::now(), false).await;
+    assert_eq!(
+        body(&w.call(7, "plan_status", json!({})).await)["status"],
+        "unknown"
+    );
     w.st.on_plan_status(status(now(), "new"));
     w.st.on_plan_status(status(now() - Days::minutes(1), "old"));
     let b = body(&w.call(7, "plan_status", json!({})).await);
@@ -322,7 +326,16 @@ async fn the_transport_keeps_the_streamable_http_rules() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["get_assignment", "report_status", "plan_status"]);
+    assert_eq!(
+        names,
+        [
+            "get_assignment",
+            "report_status",
+            "plan_status",
+            "team_context",
+            "ask_question"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -524,4 +537,103 @@ async fn manual_real_claude_connects() {
             w.calls(tool, "refused", "no_launch")
         );
     }
+}
+
+/// The answer a tool gave, parsed.
+fn said(r: &Value) -> Value {
+    serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
+/// ADR 0093: a question goes out once, at once, as this launch's; without the capability or the
+/// link nothing is sent and the agent is told so.
+#[tokio::test]
+async fn a_question_is_sent_for_its_own_launch_or_refused_out_loud() {
+    let mut w = world(now(), false).await;
+    let args = json!({"question": " One table or two? ", "why": "The migration.", "options": ["One", " ", "Two"], "part": "rubato-server"});
+    let r = w.call(7, "ask_question", args.clone()).await;
+    assert_eq!(said(&r)["refused"], "server_too_old");
+    assert!(w.out.try_recv().is_err(), "nothing sent");
+
+    w.caps.lock().unwrap().push(capability::TOPICS.to_owned());
+    // Asked only once the server says so; what it refuses, and what it leaves open, is said.
+    let mut last = None;
+    let mut out = std::mem::replace(&mut w.out, tokio::sync::mpsc::unbounded_channel().1);
+    for answer in [Some(None), Some(Some("too_many")), None] {
+        let asked = w.call(7, "ask_question", args.clone());
+        let server = async {
+            let Some(CompanionMessage::AgentQuestion(q)) = out.recv().await else {
+                panic!("not a question")
+            };
+            if let Some(refused) = answer {
+                w.st.on_question_result(rubato_protocol::AgentQuestionResult {
+                    id: q.id,
+                    refused: refused.map(str::to_owned),
+                });
+            }
+            q
+        };
+        let (r, q) = tokio::join!(asked, server);
+        match answer {
+            Some(None) => assert_eq!(said(&r)["asked"], true, "{r}"),
+            Some(Some(why)) => assert_eq!(said(&r)["refused"], why, "{r}"),
+            None => assert_eq!(said(&r)["asked"], "unconfirmed", "{r}"),
+        }
+        last = Some(q);
+    }
+    let q = last.unwrap();
+    assert_eq!(q.launch_id, Uuid::from_u128(7));
+    assert_eq!(q.text, "One table or two?");
+    assert_eq!(q.options, ["One", "Two"]);
+    assert_eq!(q.part.as_deref(), Some("rubato-server"));
+
+    // Another issue's, an empty one and too many options are refused; none is sent.
+    for (bad, why) in [
+        (
+            json!({"question": "x", "issue": "m0x6A/rubato#9"}),
+            "identity",
+        ),
+        (json!({"question": " "}), "empty"),
+        (
+            json!({"question": "x", "options": ["1","2","3","4","5","6","7"]}),
+            "too_many",
+        ),
+    ] {
+        let a = said(&w.call(7, "ask_question", bad).await);
+        assert!(a["refused"] == why || a["error"] == why, "{a}");
+    }
+    w.link.send(false).unwrap();
+    let r = w.call(7, "ask_question", args).await;
+    assert_eq!(said(&r)["refused"], "link_down");
+    assert!(out.try_recv().is_err());
+}
+
+/// ADR 0093: `team_context` answers what the server sent with the plan's status, and unknown
+/// before that or from a server that sends none.
+#[tokio::test]
+async fn team_context_is_what_the_server_last_sent() {
+    let w = world(now(), false).await;
+    assert_eq!(
+        said(&w.call(7, "team_context", json!({})).await)["status"],
+        "unknown"
+    );
+    let mut s = status(now(), "new");
+    w.st.on_plan_status(s.clone());
+    assert_eq!(
+        said(&w.call(7, "team_context", json!({})).await)["status"],
+        "unknown"
+    );
+    s.as_of = now() + Days::minutes(1);
+    s.team = Some(rubato_protocol::TeamContext {
+        goals: vec![rubato_protocol::TeamGoal {
+            goal: "Plan together".into(),
+            why: None,
+        }],
+        ..Default::default()
+    });
+    w.st.on_plan_status(s);
+    let a = said(&w.call(7, "team_context", json!({})).await);
+    assert_eq!(
+        a["team_context"]["goals"][0]["goal"], "Plan together",
+        "{a}"
+    );
 }

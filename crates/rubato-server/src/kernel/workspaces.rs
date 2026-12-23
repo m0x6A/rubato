@@ -193,7 +193,7 @@ pub fn check_file(entries: &[WorkspaceEntry]) -> Result<()> {
 }
 
 /// Tables that hold a tenant's workspace id (ADR 0047, ADR 0089), for the orphan count.
-pub const SCOPED_TABLES: [&str; 11] = [
+pub const SCOPED_TABLES: [&str; 12] = [
     "map_layout",
     "map_layout_grouped",
     "traffic_dismissals",
@@ -205,6 +205,7 @@ pub const SCOPED_TABLES: [&str; 11] = [
     "issue_creations",
     "issue_suggestions",
     "launches",
+    "topics",
 ];
 
 /// At start: log which workspaces this server holds (`workspace config`), record how many, and

@@ -53,3 +53,15 @@ Feature: A launched session can ask its own companion over MCP
     Then the server receives a launch result "started"
     When the server sends a plan status for that launch whose branch plan is "0f1e2d3"
     Then asked through that config, plan_status answers the branch plan "0f1e2d3" with the link up
+
+  Scenario: A question an agent asks reaches the server, for its own launch
+    Given a test server that approves pairing for user "m0x6A"
+    And a paired companion for user "m0x6A"
+    And the test server also announces "agent_mcp"
+    And the test server also announces "topics"
+    And a temporary repository "acme/pantry" with a bare origin
+    And the companion daemon is running and connected
+    When the server sends a launch for user "m0x6A" on issue 7 of "acme/pantry" with slug "restock"
+    Then the server receives a launch result "started"
+    When the launched session asks "One table or two?" through its MCP config and the server takes it
+    Then the server receives the agent question "One table or two?" for that launch

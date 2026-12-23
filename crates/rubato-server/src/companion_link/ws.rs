@@ -6,7 +6,7 @@ use crate::kernel::state::{App, CompanionConn};
 use crate::kernel::telemetry::Metrics;
 use crate::{
     agent_reports, approve, fleet, launch, pairing, plan_drafts, queue, rooms, session_log,
-    session_messages, spend_history,
+    session_messages, spend_history, topics,
 };
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -303,6 +303,7 @@ async fn on_envelope(
         CompanionMessage::HandoffReport(_) => "handoff_report",
         CompanionMessage::RoomReply(_) => "room_reply",
         CompanionMessage::AgentReport(_) => "agent_report",
+        CompanionMessage::AgentQuestion(_) => "agent_question",
         CompanionMessage::FleetRequest(_) => "fleet_request",
         CompanionMessage::Ack { .. } => "ack",
     };
@@ -416,6 +417,8 @@ async fn on_envelope(
                         rubato_protocol::capability::ROOM_REPLIES.to_owned(),
                         // It takes agent reports and pushes plan statuses (ADR 0071).
                         rubato_protocol::capability::AGENT_MCP.to_owned(),
+                        // It takes agents' questions and sends what the team settled (ADR 0093).
+                        rubato_protocol::capability::TOPICS.to_owned(),
                     ]
                     .into_iter()
                     // A lead's fleet requests, only with the orchestrator flag on (ADR 0072).
@@ -615,6 +618,39 @@ async fn on_envelope(
             }
             // ADR 0071, plan 226 §1: a launch this pairing started and still runs, parts its
             // workspace map has, text bounded again, the server's clock.
+            CompanionMessage::AgentQuestion(q) => {
+                let span = tracing::Span::current();
+                span.record("rubato.launch_id", q.launch_id.to_string());
+                let refused = match topics::on_question(app, companion_id, &q).await {
+                    Ok(Ok(issue)) => {
+                        span.record("rubato.issue", issue.to_string());
+                        span.record("rubato.outcome", "stored");
+                        None
+                    }
+                    Ok(Err(reason)) => {
+                        span.record("rubato.outcome", "dropped");
+                        tracing::warn!(rubato.companion_id = %companion_id, rubato.launch_id = %q.launch_id, reason, "agent question refused");
+                        app.metrics
+                            .events_dropped
+                            .add(1, &[KeyValue::new(attr::DROP_REASON, reason)]);
+                        Some(reason)
+                    }
+                    Err(e) => {
+                        span.record("rubato.outcome", "failed");
+                        tracing::error!(rubato.launch_id = %q.launch_id, error = %format!("{e:#}"), "storing an agent question failed");
+                        Some(rubato_protocol::topic::reason::FAILED)
+                    }
+                };
+                // The agent waits for this: it must not wait for an answer to a question nobody has.
+                app.send_to_companion(
+                    companion_id,
+                    ServerMessage::AgentQuestionResult(rubato_protocol::AgentQuestionResult {
+                        id: q.id,
+                        refused: refused.map(str::to_owned),
+                    }),
+                );
+                Some(ServerMessage::Ack { seq: env.seq })
+            }
             CompanionMessage::AgentReport(r) => {
                 let span = tracing::Span::current();
                 span.record("rubato.launch_id", r.launch_id.to_string());

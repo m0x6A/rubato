@@ -11,6 +11,9 @@ const EVERY: Route[] = [
   { view: "issues", list: "open", sel: PART },
   { view: "issues", list: "not-pinned", sel: null },
   { view: "issues", list: "done", sel: SEAM },
+  { view: "issues", list: "goals", sel: null },
+  { view: "needs-you", sel: null },
+  { view: "issue", issue: ISSUE, section: "room", from: "needs-you", sel: null },
   { view: "map", sel: PART },
   { view: "territory", sel: null },
   { view: "territory", sel: SEAM },
@@ -46,7 +49,7 @@ const EVERY: Route[] = [
   { view: "not-found", fragment: "/nowhere", sel: null },
 ];
 
-const KINDS = ["map", "territory", "draft", "issues", "issue", "new-issue", "plans", "companions", "pair", "repos", "repo", "pull", "status", "review", "findings", "settings", "workspaces", "members", "operator", "not-found"];
+const KINDS = ["map", "territory", "draft", "issues", "issue", "new-issue", "plans", "companions", "pair", "repos", "repo", "pull", "status", "needs-you", "review", "findings", "settings", "workspaces", "members", "operator", "not-found"];
 
 /** How many of the routes survive `format` then `parse`, and which kinds they cover. */
 function roundTrips(routes: Route[]): { ok: number; kinds: Set<string> } {
@@ -139,6 +142,8 @@ describe("the view in the URL fragment (issue #357)", () => {
     expect(isPage({ view: "findings", sel: null })).toBe(false);
     // Status and a pull request are pages of their own (issue #378); an issue opened from Status is not.
     expect(isPage({ view: "status", sel: null })).toBe(true);
+    expect(isPage({ view: "needs-you", sel: null })).toBe(true);
+    expect(parentOf({ view: "issue", issue: ISSUE, section: "room", from: "needs-you", sel: null })).toEqual({ view: "needs-you", sel: null });
     expect(isPage({ view: "pull", repo: "m0x6A/rubato", number: 917, from: null, sel: null })).toBe(true);
     expect(isPage({ view: "issue", issue: ISSUE, section: "overview", from: "status", sel: null })).toBe(false);
     // An issue's pull request is the pull request's page (issue #382): it closes to the issue, and going there is a step for Back.

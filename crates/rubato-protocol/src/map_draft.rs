@@ -140,6 +140,7 @@ mod tests {
             op_id: Uuid::nil(),
             op: MapOp::AddNode {
                 node: MapNode {
+                    people: vec![],
                     id: "billing".into(),
                     kind: NodeKind::Context,
                     repo: None,

@@ -136,6 +136,17 @@ async fn mirror(h: &H, text: &str, missing: &[&str]) {
 type Pressed = Result<(StatusCode, DraftApproveResponse), (StatusCode, Value)>;
 
 async fn press_on(h: &H, user: &str, branch: &str, sha: &str, rev: Option<u32>) -> Pressed {
+    press_over(h, user, branch, sha, rev, vec![]).await
+}
+
+async fn press_over(
+    h: &H,
+    user: &str,
+    branch: &str,
+    sha: &str,
+    rev: Option<u32>,
+    over_changes: Vec<Uuid>,
+) -> Pressed {
     approve_draft(
         State(h.app.clone()),
         Ws(crate::kernel::tenancy::WsKey::of_default(
@@ -143,6 +154,7 @@ async fn press_on(h: &H, user: &str, branch: &str, sha: &str, rev: Option<u32>) 
         )),
         CurrentUser(user.into()),
         Json(DraftApproveRequest {
+            over_changes,
             repo: "m0x6A/rubato".into(),
             number: 122,
             branch: branch.into(),
@@ -471,6 +483,79 @@ async fn self_approval_is_recorded_and_a_second_press_answers_the_first() {
     mirror(&h, &next, &[]).await;
     let (_, other) = press(&h, "teammate", &next).await.unwrap();
     assert!(!other.self_approved);
+}
+
+/// ADR 0093: an approval stops at changes a teammate asked for and says who asked; it goes past
+/// them only when the approver says so, and settles them.
+#[tokio::test]
+async fn changes_asked_for_stop_an_approval_until_it_goes_past_them_on_purpose() {
+    let h = harness(cut()).await;
+    let text = pinned("one");
+    mirror(&h, &text, &[]).await;
+    let ws = || Ws(crate::kernel::tenancy::WsKey::of_default("default"));
+    let asks = async |who: &str, kind: rubato_protocol::TopicKind| {
+        let id = Uuid::new_v4();
+        let raised = crate::topics::raise(
+            State(h.app.clone()),
+            ws(),
+            CurrentUser(who.into()),
+            Json(rubato_protocol::NewTopic {
+                id,
+                kind,
+                text: "Say who is woken.".into(),
+                why: None,
+                options: vec![],
+                issue: Some(issue()),
+                issues: vec![],
+                draft: Some(rubato_protocol::TopicDraft {
+                    branch: BRANCH.into(),
+                    rev: 1,
+                    section: None,
+                    quote: None,
+                }),
+                part: None,
+                asked_of: vec![],
+            }),
+        )
+        .await;
+        assert!(raised.is_ok());
+        id
+    };
+    let carols = asks("carol", rubato_protocol::TopicKind::Changes).await;
+    let look = asks("carol", rubato_protocol::TopicKind::Review).await;
+    let p = press(&h, "teammate", &text).await;
+    assert_eq!(refused(&p), (409, reason::CHANGES_ASKED.into()));
+    assert_eq!(p.unwrap_err().1["asked_by"], serde_json::json!(["carol"]));
+    // Dave's came in after the approver read carol's: going past hers does not go past his.
+    let daves = asks("dave", rubato_protocol::TopicKind::Changes).await;
+    let sha = approval_hash(&text);
+    let p = press_over(&h, "teammate", BRANCH, &sha, None, vec![carols]).await;
+    assert_eq!(p.unwrap_err().1["asked_by"], serde_json::json!(["dave"]));
+    assert_eq!(rows(&h).await, 0);
+    let (_, done) = press_over(&h, "teammate", BRANCH, &sha, None, vec![carols, daves])
+        .await
+        .unwrap();
+    assert!(done.created);
+    // One that came in while the approval was recorded stays open on the approved plan.
+    let late = asks("erin", rubato_protocol::TopicKind::Changes).await;
+    let (tenant, about) = (crate::kernel::tenancy::TenantId::default_tenant(), issue());
+    crate::topics::on_approved(
+        &h.app,
+        &tenant,
+        &about,
+        BRANCH,
+        "teammate",
+        &[carols, daves],
+    )
+    .await;
+    let view = crate::topics::list(State(h.app.clone()), ws(), CurrentUser("carol".into()))
+        .await
+        .unwrap_or_else(|_| panic!("the topics"));
+    for t in &view.0.topics {
+        let settled = t.state == rubato_protocol::TopicState::Settled;
+        assert_eq!(settled, t.id != late, "{}", t.asked_by);
+    }
+    assert!(view.0.topics.iter().any(|t| t.id == look));
 }
 
 #[tokio::test]

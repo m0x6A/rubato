@@ -44,6 +44,7 @@ const SLICES: &[&str] = &[
     "pulls",
     "import",
     "rooms",
+    "topics",
     "voice",
     "telemetry_relay",
     "traffic",

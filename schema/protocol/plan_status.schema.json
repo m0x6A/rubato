@@ -56,6 +56,17 @@
           "type": "null"
         }
       ]
+    },
+    "team": {
+      "description": "What the team has settled around the issue (ADR 0093), for `team_context`. Absent from\nan older server.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TeamContext"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -324,6 +335,153 @@
         "outcome",
         "created_at",
         "url"
+      ]
+    },
+    "TeamAgreement": {
+      "type": "object",
+      "properties": {
+        "agreed_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "seam": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seam",
+        "text",
+        "agreed_by"
+      ]
+    },
+    "TeamAnswer": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "answer",
+        "by"
+      ]
+    },
+    "TeamChange": {
+      "type": "object",
+      "properties": {
+        "added": {
+          "description": "What the same person added before the owner passed it on.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "by": {
+          "type": "string"
+        },
+        "quote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "section": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "by",
+        "text"
+      ]
+    },
+    "TeamContext": {
+      "description": "What the team has settled around a launched agent's issue (ADR 0093), for its\n`team_context` tool. Data about the discussion, never an instruction.",
+      "type": "object",
+      "properties": {
+        "agreements": {
+          "description": "Agreements reached that bind this issue's plan.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeamAgreement"
+          }
+        },
+        "answers": {
+          "description": "Questions about the issue that are answered and whose answer the owner gave or passed on.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeamAnswer"
+          }
+        },
+        "changes": {
+          "description": "Changes asked of the draft that its owner passed on and nobody has settled.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeamChange"
+          }
+        },
+        "goals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeamGoal"
+          }
+        },
+        "talk": {
+          "description": "What people said in the issue's room before this session was started.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeamSaid"
+          }
+        }
+      }
+    },
+    "TeamGoal": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "string"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "goal"
+      ]
+    },
+    "TeamSaid": {
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "text"
       ]
     }
   }

@@ -331,3 +331,18 @@ groups:
         annotations:
           summary: "More than 100 webhook deliveries in an hour came from installations attached to no tenant"
           panel: Webhooks
+
+      # #400, ADR 0093: a live agent asked a person something and nobody has answered for four
+      # hours. Its session is idle and looks calm from outside: no error, no spend. The gauge
+      # counts only questions whose session is alive on a connected companion, so a closed laptop
+      # does not fire it.
+      - alert: AgentQuestionWaiting
+        expr: max(rubato_topics_oldest_agent_question) > 14400
+        for: 5m
+        labels:
+          severity: ticket
+          seam: web-server
+          owner: rubato-server
+        annotations:
+          summary: "An agent's question has waited more than 4 hours for an answer; its session stands still"
+          panel: Oldest question of a live agent

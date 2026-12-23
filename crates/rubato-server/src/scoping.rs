@@ -88,6 +88,11 @@ const CLASSES: &[(&str, Class)] = &[
     ("room_messages", Class::RepoFact),
     ("room_agents", Class::RepoFact),
     ("room_requests", Class::RepoFact),
+    ("room_reads", Class::RepoFact),
+    ("topics", Class::Workspace),
+    ("topic_issues", Class::RepoFact),
+    ("topic_agrees", Class::Workspace),
+    ("topic_replies", Class::Workspace),
     ("spend_sessions", Class::RepoFact),
     ("spend_points", Class::RepoFact),
     ("session_log_entries", Class::RepoFact),
@@ -153,7 +158,7 @@ const DYNAMIC: &[(&str, usize, &str)] = &[
 const GLOBAL: &[(&str, &str, &str)] = &[
     (
         "launch/store.rs",
-        "SELECT tenant_id, companion_id, user, repo, number, command, workspace_id, role, lead_launch_id FROM launches WHERE id = ?",
+        "SELECT tenant_id, companion_id, user, repo, number, command, workspace_id, role, lead_launch_id, created_at FROM launches WHERE id = ?",
         "a launch found by its own id: a companion's envelope and a hook name it by id alone. The row says its tenant, and a request handler compares that with its scope (launch_in)",
     ),
     (
@@ -649,7 +654,9 @@ fn every_query_on_a_tenant_owned_table_is_scoped() {
                     pending += 1;
                 }
                 for t in &tables {
-                    if class_of(t).is_none() && !t.starts_with("pragma") {
+                    // `json_each` is no table: it lists the bound value it is given. The tables
+                    // beside it in the query are checked as ever.
+                    if class_of(t).is_none() && !t.starts_with("pragma") && t != "json_each" {
                         problems.push(format!("{}:{}: unknown table {t}", f.file, f.line));
                     }
                 }

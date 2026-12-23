@@ -450,7 +450,7 @@ describe("hooks.ts", () => {
 
 // ----- §10: the companion's MCP server (ADR 0071, plan #230) -------------------------------------
 
-const MCP_TOOLS = ["get_assignment", "report_status", "plan_status", "graph_context", "graph_search", "graph_node", "graph_related", "graph_status"];
+const MCP_TOOLS = ["get_assignment", "report_status", "plan_status", "team_context", "ask_question", "graph_context", "graph_search", "graph_node", "graph_related", "graph_status"];
 
 /** What is wrong with SKILL.md's §10, and the tool names it found there. */
 function mcpSectionProblems(text: string): { problems: string[]; names: string[] } {
@@ -477,7 +477,7 @@ function mcpSectionProblems(text: string): { problems: string[]; names: string[]
 }
 
 describe("SKILL.md §10, the companion's MCP server (ADR 0071)", () => {
-  it("describes the three tools, how an approval counts, and no tool that approves", () => {
+  it("describes the five tools, how an approval counts, and no tool that approves", () => {
     const { problems, names } = mcpSectionProblems(readFileSync(join(root, "skills/rubato/SKILL.md"), "utf8"));
     console.log(`checked ${names.length} tool names in §10`);
     expect(problems).toEqual([]);

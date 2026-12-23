@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TopicAct",
+  "description": "`POST` `routes::TOPIC`: one thing a person does to a topic, as themselves.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "reply"
+        },
+        "id": {
+          "description": "Made by the browser, so a retry posts once.",
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "act",
+        "id",
+        "text"
+      ]
+    },
+    {
+      "description": "Settle a question. Anyone in the team may; the outcome says who did.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "answer"
+        },
+        "option": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "act"
+      ]
+    },
+    {
+      "description": "Agree to an agreement's wording: only someone it was put to, and only `text` as it is\nnow, so nobody agrees to words that changed under them.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "agree"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "act",
+        "text"
+      ]
+    },
+    {
+      "description": "Change an agreement's wording from `from`, the words the person read. Everyone but the\nperson who changed it agrees again.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "reword"
+        },
+        "from": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "act",
+        "from",
+        "text"
+      ]
+    },
+    {
+      "description": "The draft's owner says the changes are made: whoever asked looks again.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "made"
+        }
+      },
+      "required": [
+        "act"
+      ]
+    },
+    {
+      "description": "Whoever asked looked again, and the changes are not made yet: they are the owner's again.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "not_yet"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "act"
+      ]
+    },
+    {
+      "description": "The changes are made, the draft was looked at, or the goal is reached.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "done"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "act"
+      ]
+    },
+    {
+      "description": "Taken back by whoever raised it.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "withdraw"
+        }
+      },
+      "required": [
+        "act"
+      ]
+    },
+    {
+      "description": "Send the outcome, or the changes, to your own agent.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "pass_on"
+        }
+      },
+      "required": [
+        "act"
+      ]
+    },
+    {
+      "description": "The issues of a goal, all of them.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "set_issues"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IssueRef"
+          }
+        }
+      },
+      "required": [
+        "act",
+        "issues"
+      ]
+    }
+  ],
+  "$defs": {
+    "IssueRef": {
+      "description": "A GitHub issue, addressed as `owner/name#number`.",
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "Issue number within the repository.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "repo": {
+          "description": "Repository in `owner/name` form.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ]
+    }
+  }
+}

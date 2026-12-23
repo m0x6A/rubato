@@ -1,0 +1,9 @@
+{
+  "seq": 32,
+  "sent_at": "2026-12-23T12:00:01Z",
+  "message": {
+    "type": "agent_question_result",
+    "id": "1a2b3c4d-0000-4000-8000-000000000400",
+    "refused": "too_many"
+  }
+}

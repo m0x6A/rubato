@@ -5,12 +5,12 @@
 use super::{agents, store, turns};
 use crate::auth::CurrentUser;
 use crate::kernel::state::App;
-use crate::{plan_drafts, plans};
+use crate::{github_poll, plan_drafts, plans};
 use anyhow::Result;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use rubato_protocol::room::{reason, routes};
+use rubato_protocol::room::{ISSUE_ROOM, reason, routes};
 use rubato_protocol::{
     IssueRef, RoomAuthorKind, RoomKey, RoomMessage, RoomPostRequest, RoomView, WebResource,
 };
@@ -48,6 +48,20 @@ pub async fn has_plan(app: &App, room: &RoomKey) -> Result<bool> {
         .is_some())
 }
 
+/// Whether anyone may write in this room: an issue's own room is open as soon as Rubato knows
+/// the issue (ADR 0093); a plan's needs its plan or draft.
+async fn is_open(app: &App, room: &RoomKey) -> Result<bool> {
+    if room.branch != ISSUE_ROOM {
+        return has_plan(app, room).await;
+    }
+    let t = &app.repo_tenant(&room.repo)?;
+    let issue = IssueRef::new(room.repo.clone(), room.number);
+    Ok(github_poll::issue_meta(&app.db, t, &issue).await?.is_some()
+        || github_poll::open_issue_authors(&app.db, t)
+            .await?
+            .contains_key(&issue))
+}
+
 pub async fn room(
     State(app): State<App>,
     CurrentUser(_user): CurrentUser,
@@ -57,7 +71,19 @@ pub async fn room(
         .await
         .map_err(internal)?;
     let t = &app.repo_tenant(&key.repo).map_err(internal)?;
-    let messages = store::messages(&app.db, t, &key).await.map_err(internal)?;
+    let mut messages = Vec::new();
+    // What the team said before there was a plan comes first in the plan's room (ADR 0093).
+    if key.branch != ISSUE_ROOM {
+        let own = RoomKey {
+            branch: ISSUE_ROOM.to_owned(),
+            ..key.clone()
+        };
+        messages = store::messages(&app.db, t, &own).await.map_err(internal)?;
+        for m in &mut messages {
+            m.before_plan = true;
+        }
+    }
+    messages.extend(store::messages(&app.db, t, &key).await.map_err(internal)?);
     let agents = agents::agents_in(&app.db, t, &key)
         .await
         .map_err(internal)?
@@ -159,7 +185,7 @@ pub async fn post_as(
         return Err(PostRefused::TooLong);
     }
     let t = &app.repo_tenant(&key.repo).map_err(PostRefused::Internal)?;
-    if !has_plan(app, key).await.map_err(PostRefused::Internal)? {
+    if !is_open(app, key).await.map_err(PostRefused::Internal)? {
         return Err(PostRefused::NoPlan);
     }
     let (id, spoken) = match source {
@@ -179,6 +205,7 @@ pub async fn post_as(
     let addressed = turns::person_turns(text, &present);
     let turn_id = (!addressed.is_empty()).then(Uuid::new_v4);
     let m = RoomMessage {
+        before_plan: false,
         id,
         author_kind: RoomAuthorKind::Person,
         author: user.to_owned(),
@@ -224,6 +251,8 @@ pub async fn post_as(
             branch: key.branch.clone(),
         },
     );
+    // Whoever takes part in the room has something new to read (ADR 0093).
+    app.notify_resource(t, WebResource::Topics);
     Ok(Posted {
         message: m,
         new: true,

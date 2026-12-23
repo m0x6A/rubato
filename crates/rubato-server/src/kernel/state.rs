@@ -99,6 +99,9 @@ pub struct AppState {
     /// the web can say "upgrade the companion" while it is away. In memory only.
     pub companion_caps: Mutex<HashMap<Uuid, Vec<String>>>,
     pub web_tx: broadcast::Sender<WebEvent>,
+    /// A topic or a room changed: the launched agents' part of it is sent again (ADR 0093). One
+    /// waiter; changes while it works count as one.
+    pub topics_changed: tokio::sync::Notify,
     /// Which workspaces this server holds, in switcher order, and where the list came from
     /// (ADR 0044, ADR 0075). `new` fills it from `Config`; the composition root replaces it
     /// from `workspace_settings` at start, and that slice alone writes it after. A `watch`, so
@@ -212,6 +215,7 @@ impl AppState {
             companions: Mutex::new(HashMap::new()),
             companion_caps: Mutex::new(HashMap::new()),
             web_tx,
+            topics_changed: tokio::sync::Notify::new(),
             workspaces,
             maps: RwLock::new(BTreeMap::new()),
             metrics: Metrics::new(),
@@ -620,6 +624,9 @@ impl AppState {
     pub fn notify_resource(&self, tenant: &TenantId, resource: WebResource) {
         let subscribers = self.web_tx.receiver_count();
         tracing::info!(?resource, rubato.tenant = %tenant, rubato.subscribers = subscribers, "web fan-out");
+        if matches!(resource, WebResource::Topics) {
+            self.topics_changed.notify_one();
+        }
         let _ = self.web_tx.send(WebEvent::Updated {
             at: Utc::now(),
             tenant: Some(tenant.to_string()),

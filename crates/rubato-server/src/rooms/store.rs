@@ -3,6 +3,7 @@
 use crate::kernel::db::{parse_ts, ts};
 use crate::kernel::tenancy::TenantId;
 use anyhow::{Result, anyhow};
+use chrono::{DateTime, Utc};
 use rubato_protocol::{IssueRef, RoomAuthorKind, RoomKey, RoomMessage, SeamNotice};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -31,6 +32,7 @@ fn message(r: &SqliteRow) -> Result<RoomMessage> {
         _ => None,
     };
     Ok(RoomMessage {
+        before_plan: false,
         id: r.get::<String, _>("id").parse()?,
         author_kind: kind(&r.get::<String, _>("author_kind"))?,
         author: r.get("author"),
@@ -97,6 +99,55 @@ pub async fn messages(db: &SqlitePool, t: &TenantId, room: &RoomKey) -> Result<V
     .fetch_all(db)
     .await?;
     rows.iter().map(message).collect()
+}
+
+/// The newest `max` things people said in a room up to `until`, oldest first: author and text.
+pub async fn said_before(
+    db: &SqlitePool,
+    t: &TenantId,
+    room: &RoomKey,
+    until: DateTime<Utc>,
+    max: i64,
+) -> Result<Vec<(String, String)>> {
+    let mut said: Vec<(String, String)> = sqlx::query(
+        "SELECT author, text FROM room_messages WHERE tenant_id = ? AND repo = ? AND number = ? AND branch = ? AND author_kind = 'person' AND at <= ? ORDER BY at DESC, rowid DESC LIMIT ?",
+    )
+    .bind(t.as_str())
+    .bind(&room.repo)
+    .bind(room.number as i64)
+    .bind(&room.branch)
+    .bind(ts(until))
+    .bind(max)
+    .fetch_all(db)
+    .await?
+    .iter()
+    .map(|r| (r.get("author"), r.get("text")))
+    .collect();
+    said.reverse();
+    Ok(said)
+}
+
+/// The seams each room has had a notice about: `(repo, number, branch, seam)`.
+pub async fn noticed_seams(
+    db: &SqlitePool,
+    t: &TenantId,
+) -> Result<std::collections::HashSet<(String, u64, String, String)>> {
+    Ok(sqlx::query(
+        "SELECT DISTINCT repo, number, branch, notice_seam FROM room_messages WHERE tenant_id = ? AND notice_seam IS NOT NULL",
+    )
+    .bind(t.as_str())
+    .fetch_all(db)
+    .await?
+    .iter()
+    .map(|r| {
+        (
+            r.get("repo"),
+            r.get::<i64, _>("number") as u64,
+            r.get("branch"),
+            r.get("notice_seam"),
+        )
+    })
+    .collect())
 }
 
 /// One message by id, with the room it is in.

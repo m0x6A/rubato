@@ -288,6 +288,7 @@ mod tests {
             )),
             CurrentUser("teammate".into()),
             Json(DraftApproveRequest {
+                over_changes: vec![],
                 repo: "m0x6A/rubato".into(),
                 number: 122,
                 branch: "issue/122-x".into(),

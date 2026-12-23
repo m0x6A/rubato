@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentQuestionResult",
+  "description": "The server's answer to one `AgentQuestion`: whether it was put to the team, so an agent never\nwaits for an answer to a question nobody has.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "refused": {
+      "description": "Why it was not asked (`reason`); absent when it was.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id"
+  ]
+}

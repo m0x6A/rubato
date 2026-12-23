@@ -340,7 +340,7 @@ describe("the draft of an issue (ADR 0053)", () => {
 });
 
 describe("the plan's room on the issue (ADR 0057)", () => {
-  it("shows the room for an issue with a draft, and none for an issue with neither draft nor plan", async () => {
+  it("shows the draft's room; an issue with neither draft nor plan has its own, read when someone goes to it (ADR 0093)", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ repo: "m0x6A/rubato", number: 30, branch: "issue/30-x", messages: [] }), { status: 200 }));
     const draft = { draft_id: "d0000000-0000-4000-8000-000000000030", branch: "issue/30-x", owner: "alice", rev: 1, at: new Date().toISOString(), plan_sha: "p", bundle_hash: "h", live: false };
     const withDraft = issue(30, "web", { draft });
@@ -353,6 +353,9 @@ describe("the plan's room on the issue (ADR 0057)", () => {
     renderPanel(overview({ issues: [neither] }), neither);
     expect(screen.queryByTestId("room")).toBeNull();
     expect(fetch.mock.calls.some((c) => String(c[0]).startsWith("/api/room"))).toBe(false);
+    fireEvent.click(screen.getByTestId("section-room"));
+    expect(await screen.findByTestId("room")).toBeInTheDocument();
+    await waitFor(() => expect(fetch.mock.calls.some((c) => String(c[0]).endsWith("&number=31&branch="))).toBe(true));
     fetch.mockRestore();
   });
 });

@@ -1,6 +1,7 @@
-import type { IssueSummary, Me, Overview, SessionState } from "../../protocol.ts";
+import type { IssueSummary, Me, Overview, SessionState, Topic } from "../../protocol.ts";
 import { isFinished } from "../../shared/finished.ts";
 import type { IssueSection } from "../../shared/route.ts";
+import { waitsOn } from "../topics/index.ts";
 import { ownConnectedCompanions, ownLanes } from "./own.ts";
 
 /**
@@ -24,9 +25,18 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** A session someone may still be at: working, waiting for input, or blocked. Ended and unknown are not. */
 const alive = (s: SessionState) => s.status === "working" || s.status === "idle" || s.status === "blocked";
 
-export function nextAction(issue: IssueSummary, overview: Overview, me: Me | null): Next {
+export function nextAction(issue: IssueSummary, overview: Overview, me: Me | null, topics: Topic[] = []): Next {
   if (isFinished(issue)) {
     return { kind: "none", says: null };
+  }
+  // Somebody, or their agent, stands still until this person says something (ADR 0093).
+  const waiting = me ? topics.find((t) => waitsOn(t, me.login)) : undefined;
+  if (waiting && me) {
+    const who = same(waiting.asked_by, me.login) ? (waiting.launch_id ? "your agent" : "you") : waiting.launch_id ? `${waiting.asked_by}'s agent` : waiting.asked_by;
+    if (waiting.draft) {
+      return { kind: "section", section: "plan", label: "Open the draft", says: waiting.kind === "changes" ? (same(waiting.asked_by, me.login) ? "the draft changed since you asked for changes" : `${who} asks for changes`) : `${who} asked for a look` };
+    }
+    return { kind: "section", section: "room", label: waiting.state === "settled" ? "Tell your agent" : "Answer", says: waiting.state === "settled" ? "your agent's question is answered" : `${who} asked a question` };
   }
   const pr = issue.pull_request;
   if (pr?.open) {
@@ -34,6 +44,10 @@ export function nextAction(issue: IssueSummary, overview: Overview, me: Me | nul
   }
   // A plan waits for a person once its agent has reviewed it and no approval covers it as it is.
   const approved = issue.approval?.version === "current";
+  const changes = topics.find((t) => t.kind === "changes" && t.state === "open");
+  if (!approved && changes) {
+    return { kind: "none", says: `${me && same(changes.asked_by, me.login) ? "you" : changes.asked_by} asked for changes to the draft` };
+  }
   if (!approved && issue.review && (issue.draft || issue.plan)) {
     return { kind: "section", section: "plan", label: "Review plan", says: issue.draft ? `revision ${issue.draft.rev} waits for approval` : "the plan waits for approval" };
   }

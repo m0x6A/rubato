@@ -13,8 +13,8 @@
 import { useSyncExternalStore } from "react";
 import type { IssueRef, MapRef } from "../protocol.ts";
 
-/** Which issues the list shows: open ones Rubato tracks, open ones nobody pinned, or the finished. */
-export type IssueList = "open" | "not-pinned" | "done";
+/** Which issues the list shows: open ones Rubato tracks, open ones nobody pinned, the finished, or the goals they serve (ADR 0093). */
+export type IssueList = "open" | "not-pinned" | "done" | "goals";
 
 /** The parts of an issue's view, one at a time; the overview is the issue's own address. */
 export type IssueSection = "overview" | "description" | "plan" | "room" | "sessions" | "pr";
@@ -23,7 +23,7 @@ export type IssueSection = "overview" | "description" | "plan" | "room" | "sessi
 export type PlanList = "plans" | "plans-done";
 
 /** Where an issue was opened from, when not from the issue list: then that is its way up. */
-export type IssueFrom = PlanList | "status";
+export type IssueFrom = PlanList | "status" | "needs-you";
 
 export type View =
   | { view: "issues"; list: IssueList }
@@ -49,6 +49,8 @@ export type View =
   | { view: "pull"; repo: string; number: number; from: "status" | null }
   /** Every open issue with its pull requests and the workflow step each is on, a page of its own (issues #373, #378). */
   | { view: "status" }
+  /** What waits for the person looking, a page of its own (ADR 0093). */
+  | { view: "needs-you" }
   | { view: "findings" }
   | { view: "settings" }
   | { view: "workspaces" }
@@ -64,12 +66,12 @@ export const HOME: Route = { view: "issues", list: "open", sel: null };
 const ID = /^[A-Za-z0-9._-]+$/;
 
 /** The lists of the issue view that have a path of their own; the open list is `/issues`. */
-const LISTS: Record<string, IssueList> = { "not-pinned": "not-pinned", done: "done" };
+const LISTS: Record<string, IssueList> = { "not-pinned": "not-pinned", done: "done", goals: "goals" };
 
 /** The names a board goes by in `?from=`. */
 /** The path of the board's finished plans: `/plans/done`. */
 const BOARD_DONE = "done";
-const BOARDS: Record<string, IssueFrom> = { plans: "plans", "plans-done": "plans-done", status: "status" };
+const BOARDS: Record<string, IssueFrom> = { plans: "plans", "plans-done": "plans-done", status: "status", "needs-you": "needs-you" };
 
 /** The sections of an issue's view that have a path of their own. */
 const SECTIONS: Record<string, IssueSection> = { description: "description", plan: "plan", room: "room", sessions: "sessions", pr: "pr" };
@@ -201,6 +203,7 @@ export function parseRoute(hash: string): Route {
     case "members":
     case "operator":
     case "status":
+    case "needs-you":
       return only ? { view: head, sel } : notFound;
     default:
       return notFound;
@@ -277,7 +280,7 @@ export function isIssuePull(route: Route): boolean {
  * people, the operator's, Status with the pull request's view (issue #378), and the agent's design review (issue #380).
  */
 export function isPage(route: Route): boolean {
-  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "pull" || route.view === "review" || isIssuePull(route);
+  return route.view === "settings" || route.view === "workspaces" || route.view === "members" || route.view === "operator" || route.view === "status" || route.view === "needs-you" || route.view === "pull" || route.view === "review" || isIssuePull(route);
 }
 
 /**
@@ -301,8 +304,8 @@ export function parentOf(route: Route): Route | null {
       if (route.section === "pr") {
         return { ...route, section: "overview" };
       }
-      if (route.from === "status") {
-        return { view: "status", sel: route.sel };
+      if (route.from === "status" || route.from === "needs-you") {
+        return { view: route.from, sel: route.sel };
       }
       if (route.from) {
         return { view: "plans", list: route.from, sel: route.sel };

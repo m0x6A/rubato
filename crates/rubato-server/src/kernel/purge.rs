@@ -19,6 +19,8 @@ pub const BY_REFERENCE: &[(&str, &str, &str, &str)] = &[
     ("plan_links", "approval_id", "rubato_approvals", "id"),
     ("agent_reports", "launch_id", "launches", "id"),
     ("fleet_requests", "lead_launch_id", "launches", "id"),
+    ("topic_replies", "topic_id", "topics", "id"),
+    ("topic_agrees", "topic_id", "topics", "id"),
 ];
 
 /// The tenancy tables themselves: their rows are the tombstones, removed last by the caller.

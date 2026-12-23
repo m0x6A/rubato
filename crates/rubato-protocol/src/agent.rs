@@ -49,6 +49,10 @@ pub struct PlanStatus {
     /// The plan on the issue branch, when there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<BranchStatus>,
+    /// What the team has settled around the issue (ADR 0093), for `team_context`. Absent from
+    /// an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<crate::topic::TeamContext>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -120,6 +124,7 @@ mod tests {
             review: None,
             approval: None,
             branch: None,
+            team: None,
         };
         let json = serde_json::to_value(&empty).unwrap();
         assert!(json.get("draft").is_none(), "{json}");

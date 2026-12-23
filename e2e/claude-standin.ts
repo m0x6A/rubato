@@ -95,5 +95,22 @@ usage(400, 200);
 sleep(pause);
 fire("Stop", { stop_hook_active: false, last_assistant_message: `Plan written to ${planPath} and pushed.` });
 log("DONE");
+// What is typed into the pane is a prompt, as in Claude Code: a paste may come in pieces, so a
+// quiet moment ends it. Each prompt is one turn, logged so the run can count what arrived.
+let typed = "";
+let quiet: NodeJS.Timeout | undefined;
+process.stdin.on("data", (d) => {
+  typed += d.toString("utf8");
+  clearTimeout(quiet);
+  quiet = setTimeout(() => {
+    const said = typed.trim();
+    typed = "";
+    if (said) {
+      log(`SAID ${JSON.stringify(said)}`);
+      fire("UserPromptSubmit", { prompt: said });
+      fire("Stop", { stop_hook_active: false, last_assistant_message: "Understood." });
+    }
+  }, 300);
+});
 // Stay alive like an idle session until the companion or the run ends.
 setInterval(() => {}, 60_000);

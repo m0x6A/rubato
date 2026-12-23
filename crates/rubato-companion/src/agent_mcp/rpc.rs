@@ -175,7 +175,7 @@ pub(super) async fn post(
                     "protocolVersion": version,
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "rubato-companion", "version": crate::kernel::VERSION},
-                    "instructions": "Rubato's companion for this session: get_assignment says what it was launched for, report_status says in one line what you are doing, plan_status says where its plan stands. None of them approves anything.",
+                    "instructions": "Rubato's companion for this session: get_assignment says what it was launched for, report_status says in one line what you are doing, plan_status says where its plan stands, team_context says what the team has settled around its issue, ask_question asks the team what this session cannot settle. None of them approves anything.",
                 });
                 (result(&id, r), "ok", "")
             }
@@ -204,7 +204,7 @@ pub(super) async fn post(
                     count(&st, tool, c.outcome, c.reason);
                     return result(&id, c.result);
                 }
-                match tools::call(&st, &view, name, &args) {
+                match tools::call(&st, &view, name, &args).await {
                     Some(c) => (result(&id, c.result), c.outcome, c.reason),
                     None => (error(&id, -32602, "unknown tool"), "error", "unknown_tool"),
                 }

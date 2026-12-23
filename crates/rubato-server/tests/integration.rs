@@ -2372,7 +2372,8 @@ async fn welcome_carries_last_seen_seq_after_reconnect() {
             "drafts",
             "handoff_reports",
             "room_replies",
-            "agent_mcp"
+            "agent_mcp",
+            "topics"
         ],
         "the Welcome names every message kind the server takes"
     );
@@ -5818,6 +5819,7 @@ async fn the_poll_reads_the_plan_from_the_branch_approved_in_rubato() {
         ))
         .header("x-rubato-dev-user", "teammate")
         .json(&rubato_protocol::DraftApproveRequest {
+            over_changes: vec![],
             repo: "m0x6A/rubato".into(),
             number: 93,
             branch: top.into(),
@@ -6681,6 +6683,7 @@ async fn approved_94(h: &Harness) -> rubato_protocol::DraftApproveResponse {
         ))
         .header("x-rubato-dev-user", "teammate")
         .json(&rubato_protocol::DraftApproveRequest {
+            over_changes: vec![],
             repo: "m0x6A/rubato".into(),
             number: 94,
             branch: "issue/94-x".into(),

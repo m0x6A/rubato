@@ -3,6 +3,7 @@ import type { DraftApproveResponse, DraftSummary, IssueSummary, Me, SessionLogEn
 import { ApiError, failureText } from "../../shared/api.ts";
 import { relative } from "../../shared/format.ts";
 import { currentRoute, formatRoute } from "../../shared/route.ts";
+import { useTopics } from "../topics/index.ts";
 import { chatApi } from "../chat/index.ts";
 import { DRAFT_APPROVE_REFUSAL, planDraftsApi, refusalReason } from "./api.ts";
 
@@ -87,6 +88,10 @@ export function ApproveDraft({ issue, d, me, rev }: Props) {
 
   const record = issue.approval?.record;
   const approvedHere = record?.source === "rubato" && record.sha === d.plan_sha && issue.approval?.version === "current";
+  // Changes teammates asked of this draft that nobody has settled (ADR 0093).
+  const { view: topics } = useTopics();
+  const against = (topics?.topics ?? []).filter((t) => t.kind === "changes" && t.state === "open" && t.draft?.branch === d.branch && t.issue?.repo === issue.issue.repo && t.issue.number === issue.issue.number);
+  const askers = [...new Set(against.map((t) => t.asked_by))].join(", ");
   const mine = me !== null && sameLogin(me.login, d.owner);
   const missing = d.missing ?? [];
   const why = !me
@@ -121,6 +126,8 @@ export function ApproveDraft({ issue, d, me, rev }: Props) {
         plan_sha: d.plan_sha,
         rev,
         summary: summary ?? "",
+        // Said on the button: the person saw who asked for what.
+        ...(against.length > 0 ? { over_changes: against.map((t) => t.id) } : {}),
       });
       setDone(r);
       setSaid(r.created ? `Approved revision ${rev} as you${r.self_approved ? " (self)" : ""}.` : `Revision ${rev} was already approved by ${r.approved_by}.`);
@@ -166,10 +173,20 @@ export function ApproveDraft({ issue, d, me, rev }: Props) {
         {discussion?.summary ? "From the agent's newest Summary: reply; edit it as you like. " : ""}
         Kept with the approval and posted only in the link comment after handoff; never committed.
       </p>
+      {done === null && against.length > 0 && (
+        <p className="warn" data-testid="changes-open">
+          {askers} asked for changes, and they are not settled. Approving now goes past them.
+        </p>
+      )}
+      {done === null && mine && (topics?.members.length ?? 0) > 1 && against.length === 0 && (
+        <p className="muted" data-testid="self-approval">
+          This is your own draft. Someone else can look first: ask above.
+        </p>
+      )}
       {done === null && (
         <p>
-          <button type="button" className="primary" disabled={busy || why !== null || summary === null} title={why ?? undefined} onClick={() => void approve()}>
-            Approve
+          <button type="button" className={against.length > 0 ? undefined : "primary"} disabled={busy || why !== null || summary === null} title={why ?? undefined} onClick={() => void approve()}>
+            {against.length > 0 ? "Approve anyway" : "Approve"}
           </button>{" "}
           <span className="muted">
             plan <code>{d.plan_sha.slice(0, 10)}</code> · as you{mine ? ", who own this draft: recorded as self-approval" : ""} · nothing is posted on GitHub

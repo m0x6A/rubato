@@ -62,6 +62,8 @@ pub(super) fn notify(app: &App, room: &RoomKey) {
             branch: room.branch.clone(),
         },
     );
+    // What waits for a person is read with the topics: a call for their agent is one of them.
+    app.notify_resource(&t, WebResource::Topics);
 }
 
 /// The agents a text addresses among those in the room, in the order named.
@@ -183,6 +185,7 @@ fn system(text: String, turn_id: Option<Uuid>, at: chrono::DateTime<chrono::Utc>
         addressed: vec![],
         turn_id,
         spoken: false,
+        before_plan: false,
     }
 }
 
@@ -224,6 +227,7 @@ async fn post_reply(app: &App, t: &RoomTurnRef, text: &str) -> Result<bool> {
             .collect(),
         turn_id: Some(t.turn_id),
         spoken: false,
+        before_plan: false,
     };
     if !store::insert(&app.db, tenant, room, &m).await? {
         tracing::debug!(turn_id = %t.turn_id, "room reply already posted");

@@ -176,21 +176,21 @@ async fn only_a_lead_with_the_flag_the_server_and_its_secret_sees_the_fleet_tool
     for t in fleet_names() {
         assert!(lead.contains(&t), "{t} in {lead:?}");
     }
-    assert_eq!(lead.len(), 3 + 4);
+    assert_eq!(lead.len(), 5 + 4);
     let no_secret = w.tools(LEAD, None).await;
-    assert_eq!(no_secret.len(), 3, "without its secret: {no_secret:?}");
-    assert_eq!(w.tools(LEAD, Some("wrong")).await.len(), 3);
+    assert_eq!(no_secret.len(), 5, "without its secret: {no_secret:?}");
+    assert_eq!(w.tools(LEAD, Some("wrong")).await.len(), 5);
     assert_eq!(
         w.tools(WORKER, Some(&w.secret)).await.len(),
-        3,
+        5,
         "a worker never"
     );
     // The server did not announce `fleet`.
     w.caps.lock().unwrap().clear();
-    assert_eq!(w.tools(LEAD, Some(&w.secret)).await.len(), 3);
+    assert_eq!(w.tools(LEAD, Some(&w.secret)).await.len(), 5);
     // The companion's own flag off.
     let off = world(false).await;
-    assert_eq!(off.tools(LEAD, Some(&off.secret)).await.len(), 3);
+    assert_eq!(off.tools(LEAD, Some(&off.secret)).await.len(), 5);
     println!("checked 6 tool lists");
 }
 

@@ -110,6 +110,10 @@ pub mod attr {
     /// How the companion's Claude Code is authenticated (ADR 0076): `api_key`, `bedrock`, `vertex`,
     /// `login`. Never a value.
     pub const CLAUDE_AUTH: &str = "rubato.claude.auth";
+    /// A topic of the team's discussion (ADR 0093): its kind, and what was done to it.
+    pub const TOPIC_KIND: &str = "rubato.topic.kind";
+    pub const TOPIC_ACT: &str = "rubato.topic.act";
+    pub const TOPIC_ID: &str = "rubato.topic.id";
     /// The MCP tool or method a companion's `rubato.mcp.call` served (ADR 0071): `get_assignment`,
     /// `report_status`, `plan_status`, `initialize`, `ping`, `tools/list`, `discovery` or
     /// `unknown`. Never a client-chosen string.
@@ -268,6 +272,11 @@ pub mod metric {
     pub const ROOMS_AGENT_TURNS: &str = "rubato.rooms.agent_turns";
     /// Times the agent turn limit stopped a room's turns.
     pub const ROOMS_TURN_LIMIT_HITS: &str = "rubato.rooms.turn_limit_hits";
+    /// Topics raised and acted on, by `rubato.topic.kind` and `rubato.topic.act` (ADR 0093).
+    pub const TOPICS: &str = "rubato.topics";
+    /// Seconds the oldest open question of a live agent has waited for an answer (alert
+    /// `AgentQuestionWaiting`, ADR 0093).
+    pub const TOPICS_OLDEST_AGENT_QUESTION: &str = "rubato.topics.oldest_agent_question";
     /// Companion: handoff reports from `plan.ts handoff` forwarded to the server, by
     /// `rubato.outcome` (ADR 0055).
     pub const HANDOFF_REPORTS: &str = "rubato.handoff.reports";
@@ -594,6 +603,9 @@ pub fn all_names() -> Vec<&'static str> {
         attr::DRAFT_REV,
         attr::APPROVAL_ID,
         attr::ROOM,
+        attr::TOPIC_KIND,
+        attr::TOPIC_ACT,
+        attr::TOPIC_ID,
         attr::EXIT_CODE,
         attr::COST_USD,
         attr::SKILL_NAME,
@@ -708,6 +720,8 @@ pub fn all_names() -> Vec<&'static str> {
         metric::COMPANION_REFUSED,
         metric::ROOMS_AGENT_TURNS,
         metric::ROOMS_TURN_LIMIT_HITS,
+        metric::TOPICS,
+        metric::TOPICS_OLDEST_AGENT_QUESTION,
         metric::HANDOFF_REPORTS,
         metric::PLANS_HANDOFF_OVERDUE,
         metric::PLANS_LINK_COMMENT_MISSING,

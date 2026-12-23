@@ -285,6 +285,24 @@ pub async fn requests_in(
     rows.iter().map(|r| request(r).map(|(_, q)| q)).collect()
 }
 
+/// Every request for `owner`'s agent they have not answered, oldest first.
+pub async fn pending_of(
+    db: &SqlitePool,
+    t: &TenantId,
+    owner: &str,
+) -> Result<Vec<rubato_protocol::WaitingCall>> {
+    let rows = sqlx::query(&format!(
+        "SELECT {REQUEST_COLUMNS} FROM room_requests WHERE tenant_id = ? AND lower(owner) = lower(?) AND state = 'pending' ORDER BY at"
+    ))
+    .bind(t.as_str())
+    .bind(owner)
+    .fetch_all(db)
+    .await?;
+    rows.iter()
+        .map(|r| request(r).map(|(room, request)| rubato_protocol::WaitingCall { room, request }))
+        .collect()
+}
+
 /// The repositories of a detached installation (design §3.3): every agent still in one of their
 /// rooms is dismissed and every pending request withdrawn, inside the caller's transaction.
 /// Returns (agents, requests).

@@ -496,6 +496,7 @@ pub fn hello_capabilities(skill: Option<&str>, mode: rubato_protocol::ClientKind
         capability::SESSION_STOP.to_owned(),
         capability::ROOM_TURNS.to_owned(),
         // It serves MCP to its launched sessions and takes `PlanStatus` (ADR 0071, plan 220 §6).
+        capability::TOPICS.to_owned(),
         capability::AGENT_MCP.to_owned(),
     ];
     if mode == rubato_protocol::ClientKind::Headless {
@@ -603,6 +604,12 @@ impl Dispatch {
                     ServerMessage::FleetResult(r) => {
                         if let Some(a) = &self.agent_mcp {
                             a.on_fleet_result(*r);
+                        }
+                    }
+                    // An agent's `ask_question` call waits for this (ADR 0093).
+                    ServerMessage::AgentQuestionResult(r) => {
+                        if let Some(a) = &self.agent_mcp {
+                            a.on_question_result(r);
                         }
                     }
                     ServerMessage::Error { code, .. } if code == "auth" => {
@@ -771,6 +778,7 @@ mod tests {
             capability::DRAFT_RESTORE,
             capability::SESSION_STOP,
             capability::ROOM_TURNS,
+            capability::TOPICS,
             capability::AGENT_MCP,
             "skill:0.2.0",
         ] {

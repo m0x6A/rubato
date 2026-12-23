@@ -49,6 +49,7 @@ pub struct LaunchTarget {
     pub role: LaunchRole,
     /// The lead that asked for this worker.
     pub lead_launch_id: Option<Uuid>,
+    pub launched_at: DateTime<Utc>,
 }
 
 /// The launch with this id, for work that acts in its tenant for its owner with no request of
@@ -76,7 +77,7 @@ pub async fn acting_target(app: &App, launch_id: Uuid) -> Result<Option<LaunchTa
 /// The launch with this id, if Rubato started it.
 pub async fn launch_target(db: &SqlitePool, launch_id: Uuid) -> Result<Option<LaunchTarget>> {
     let row = sqlx::query(
-        "SELECT tenant_id, companion_id, user, repo, number, command, workspace_id, role, lead_launch_id FROM launches WHERE id = ?",
+        "SELECT tenant_id, companion_id, user, repo, number, command, workspace_id, role, lead_launch_id, created_at FROM launches WHERE id = ?",
     )
     .bind(launch_id.to_string())
     .fetch_optional(db)
@@ -97,6 +98,7 @@ pub async fn launch_target(db: &SqlitePool, launch_id: Uuid) -> Result<Option<La
         lead_launch_id: r
             .get::<Option<String>, _>("lead_launch_id")
             .and_then(|l| l.parse().ok()),
+        launched_at: parse_ts(&r.get::<String, _>("created_at")),
     }))
 }
 

@@ -13,7 +13,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "dev", testIgnore: /(app-login|room|sessions|shots|motion|perf|settings|tenants)\.spec\.ts/, use: { browserName: "chromium" } },
+    { name: "dev", testIgnore: /(app-login|room|sessions|shots|motion|perf|settings|tenants|topics)\.spec\.ts/, use: { browserName: "chromium" } },
     {
       name: "app",
       // settings.spec.ts: its single-workspace test runs here, its other test in "settings".
@@ -24,9 +24,12 @@ export default defineConfig({
     // reorders the issue list under other tests' pointers, so it runs after them, alone.
     // After dev: these pin and launch issues the map tests must not see (916, 919).
     { name: "room", testMatch: /(room|sessions)\.spec\.ts/, dependencies: ["dev", "app"], use: { browserName: "chromium" } },
+    // Issue #400: each test connects a companion of its own for the same person, which the room's
+    // launch would then have to choose between, so they run after it.
+    { name: "topics", testMatch: /topics\.spec\.ts/, dependencies: ["room"], use: { browserName: "chromium" } },
     // Issue #81: these change or watch shared state (they pin #901, which other tests expect
     // unpinned; they compare frames), so each runs alone, after every other test, in this order.
-    { name: "shots", testMatch: /shots\.spec\.ts/, dependencies: ["room"], use: { browserName: "chromium" } },
+    { name: "shots", testMatch: /shots\.spec\.ts/, dependencies: ["topics"], use: { browserName: "chromium" } },
     { name: "motion", testMatch: /motion\.spec\.ts/, dependencies: ["shots"], use: { browserName: "chromium" } },
     { name: "perf", testMatch: /perf\.spec\.ts/, dependencies: ["motion"], use: { browserName: "chromium" } },
     // Issue #189: it renames a workspace and moves default's map ref (and puts both back), so it

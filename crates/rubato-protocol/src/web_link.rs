@@ -52,6 +52,8 @@ pub enum WebResource {
     LaunchLog { launch_id: uuid::Uuid },
     /// `GET` `plan_draft::routes::DRAFT` (and its revisions) for this draft.
     Draft { draft_id: uuid::Uuid },
+    /// `GET` `topic::routes::TOPICS`: a topic changed, or a room has something new to read.
+    Topics,
     /// `GET` `room::routes::ROOM` for this plan's room (ADR 0057).
     Room {
         repo: String,

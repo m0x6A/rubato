@@ -831,3 +831,27 @@ tests:
             exp_annotations:
               summary: "A companion's list of context graph sources was cut at 256: its agents miss some repositories and no other rule sees it"
               panel: Graph sources per companion
+
+  # #400 AgentQuestionWaiting: three hours is a normal afternoon; past four, held five minutes,
+  # fires; an answer (back to 0) clears it.
+  - interval: 5m
+    input_series:
+      - series: 'rubato_topics_oldest_agent_question'
+        values: "10800x4 14700x6 0x4"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AgentQuestionWaiting
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: AgentQuestionWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              seam: web-server
+              owner: rubato-server
+            exp_annotations:
+              summary: "An agent's question has waited more than 4 hours for an answer; its session stands still"
+              panel: Oldest question of a live agent
+      - eval_time: 65m
+        alertname: AgentQuestionWaiting
+        exp_alerts: []

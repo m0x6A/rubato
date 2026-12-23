@@ -497,6 +497,7 @@ const MARKER: &str = "bcorp-secret";
 const B_LAUNCH: &str = "00000000-0000-0000-0000-0000000000b1";
 const B_DRAFT: &str = "00000000-0000-0000-0000-0000000000b2";
 const B_MESSAGE: &str = "00000000-0000-0000-0000-0000000000b3";
+const B_TOPIC: &str = "00000000-0000-0000-0000-0000000000b9";
 const B_REQUEST: &str = "00000000-0000-0000-0000-0000000000b4";
 const B_COMPANION: &str = "00000000-0000-0000-0000-0000000000b5";
 const A_COMPANION: &str = "00000000-0000-0000-0000-0000000000a5";
@@ -521,6 +522,15 @@ async fn seed_bcorp(h: &H) {
         ),
         format!(
             "INSERT INTO room_messages (tenant_id, id, repo, number, branch, author_kind, author, text, at) VALUES ('bcorp', '{B_MESSAGE}', 'bcorp/web', 1, '{B_BRANCH}', 'person', 'bob', '{MARKER}', '{now}')"
+        ),
+        format!(
+            "INSERT INTO topics (tenant_id, workspace_id, id, kind, text, repo, number, asked_by, at, state) VALUES ('bcorp', 'main', '{B_TOPIC}', 'question', '{MARKER}', 'bcorp/web', 1, 'bob', '{now}', 'open')"
+        ),
+        format!(
+            "INSERT INTO topic_issues (tenant_id, topic_id, repo, number, added_by, added_at) VALUES ('bcorp', '{B_TOPIC}', 'bcorp/web', 1, 'bob', '{now}')"
+        ),
+        format!(
+            "INSERT INTO room_reads (tenant_id, login, repo, number, branch, read_at) VALUES ('bcorp', 'bob', 'bcorp/web', 1, '{B_BRANCH}', '{now}')"
         ),
         format!(
             "INSERT INTO room_requests (tenant_id, id, repo, number, branch, owner, launch_id, requested_by, at, state) VALUES ('bcorp', '{B_REQUEST}', 'bcorp/web', 1, '{B_BRANCH}', 'bob', '{B_LAUNCH}', 'bob', '{now}', 'pending')"
@@ -755,6 +765,20 @@ fn fixture(method: &Method, template: &str) -> Option<(String, Case)> {
             rest.into(),
             Foreign(room(serde_json::json!({"text": "hi"}))),
         ),
+        ("POST", "/room/read") => (rest.into(), Foreign(room(serde_json::json!({})))),
+        // Topics (ADR 0093): acme's own list, a question about bcorp's issue, and bcorp's topic.
+        ("GET", "/w/{ws}/topics") => (rest.into(), Own(None)),
+        ("POST", "/w/{ws}/topics") => (
+            rest.into(),
+            Foreign(Some(serde_json::json!({
+                "id": "123e4567-e89b-42d3-a456-426614174001", "kind": "question",
+                "text": "which one?", "issue": issue
+            }))),
+        ),
+        ("POST", "/w/{ws}/topics/{topic_id}") => (
+            rest.replace("{topic_id}", B_TOPIC),
+            Foreign(Some(serde_json::json!({"act": "done"}))),
+        ),
         ("POST", "/room/agents") => (
             rest.into(),
             Foreign(room(serde_json::json!({"launch_id": B_LAUNCH}))),
@@ -830,6 +854,9 @@ async fn the_cross_tenant_sweep_finds_nothing() {
                 "plans",
                 "plan_drafts",
                 "room_messages",
+                "room_reads",
+                "topics",
+                "topic_issues",
                 "room_requests",
                 "room_agents",
                 "session_messages",
@@ -866,6 +893,7 @@ async fn the_cross_tenant_sweep_finds_nothing() {
             .replace("{draft_id}", B_DRAFT)
             .replace("{request_id}", B_REQUEST)
             .replace("{message_id}", B_MESSAGE)
+            .replace("{topic_id}", B_TOPIC)
             .replace("{owner}/{repo}/{number}", "bcorp/web/1")
             .replace("{rev}", "1")
             .replace("{seq}", "1")

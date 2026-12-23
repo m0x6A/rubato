@@ -327,6 +327,62 @@ async function main() {
       checks.problem("hooks", `${f}: Stop hook did not run`);
     }
   }
+  // An agent's question, end to end (ADR 0093): asked with the mcp.json its launch got, answered
+  // by its owner in Rubato, and typed into its session once.
+  {
+    type Server = { url: string; headers: Record<string, string> };
+    const servers = globSync(`${T}/state/launches/*/mcp.json`).map((f) => Object.values((JSON.parse(readFileSync(f, "utf8")) as { mcpServers: Record<string, Server> }).mcpServers)[0]!);
+    const server = servers[0] ?? fail("no launch has an mcp.json");
+    const question = "Does the consumer cache a token's answer?";
+    const call = async (id: number, name: string, args: object, to: Server = server) => {
+      const r = await fetch(to.url, {
+        method: "POST",
+        headers: { ...to.headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
+      });
+      return await r.text();
+    };
+    // Three launches in a row: each session is known to the companion that started it.
+    for (const s of servers) {
+      checks.reach("agent-question", 1);
+      const assignment = await call(3, "get_assignment", {}, s);
+      if (!assignment.includes("launched_at")) {
+        checks.problem("agent-question", `a launched session is not known to its companion: ${assignment}`);
+      }
+    }
+    const asked = await call(1, "ask_question", { question, options: ["Yes, for a minute", "No"] });
+    type Topics = { topics: { id: string; text: string; launch_id?: string; waits_for?: string[]; passed_at?: string }[] };
+    const find = async () => (await api<Topics>("GET", "/api/t/default/w/default/topics")).topics.find((t) => t.text === question);
+    checks.reach("agent-question", 1);
+    const topic = await waitFor("the agent's question on the server", 20_000, async () => (await find()) ?? null).catch(() => undefined);
+    if (!topic?.launch_id) {
+      checks.problem("agent-question", `the question never reached the server; the tool said ${asked}`);
+    } else {
+      if (topic.waits_for?.join() !== "m0x6A") {
+        checks.problem("agent-question", `it waits for ${JSON.stringify(topic.waits_for)}, not the agent's owner`);
+      }
+      await api("POST", `/api/t/default/w/default/topics/${topic.id}`, { act: "answer", option: "No" });
+      const said = () => globSync(standinGlob).flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => l.startsWith("SAID ") && l.includes(question)));
+      await waitFor("the answer in the session", 30_000, async () => said().length > 0).catch(() => undefined);
+      // Long enough for a second delivery to show, had there been one.
+      await new Promise((r) => setTimeout(r, 3_000));
+      checks.reach("agent-question", 1);
+      if (said().length !== 1 || !said()[0]!.includes("No")) {
+        checks.problem("agent-question", `the session was told ${said().length} times: ${said().join(" | ")}`);
+      }
+      if (!(await find())?.passed_at) {
+        checks.problem("agent-question", "the question is not marked as passed on");
+      }
+      // Sent when the answer was given, not on the next poll tick.
+      const context = await call(2, "team_context", {});
+      checks.reach("agent-question", 1);
+      if (!context.includes(question)) {
+        checks.problem("agent-question", `team_context does not hold the answer: ${context}`);
+      }
+      log(`agent's question: asked, answered, told ${said().length} time(s)`);
+    }
+  }
+
   // The context graph, end to end (ADR 0084, ADR 0086): the server built a source per
   // repository, announced them to the companion, the companion fetched each with its pairing
   // token and holds them in its state directory, and a session started by hand reads the copy

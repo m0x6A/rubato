@@ -223,7 +223,14 @@ async fn insert_of(pool: &SqlitePool, table: &str, text: &str, n: i64) -> String
 }
 
 /// Tables created after migrations 0034–0036 with `tenant_id` first in their key from the start.
-const BORN_SCOPED: [&str; 1] = ["issue_comments_sent"];
+const BORN_SCOPED: [&str; 6] = [
+    "issue_comments_sent",
+    "room_reads",
+    "topic_agrees",
+    "topic_issues",
+    "topic_replies",
+    "topics",
+];
 
 /// The Repo-fact tables of migration 0035 (design §3.1).
 const REPO_FACT_TABLES: [&str; 22] = [

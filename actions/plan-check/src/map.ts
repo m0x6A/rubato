@@ -14,6 +14,8 @@ export interface MapNode {
   description?: string;
   /** The service this part is, as it emits itself (ADR 0059). */
   service?: ServiceId;
+  /** GitHub logins of the people who answer for this part (ADR 0094). */
+  people?: string[];
   /** The ADR that retired this part (ADR 0077): still declared, drawn and offered nowhere. */
   retired?: string;
 }

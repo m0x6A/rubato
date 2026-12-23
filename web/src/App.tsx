@@ -15,6 +15,7 @@ import { PullView } from "./features/pulls/index.ts";
 import { StatusView, failedCount } from "./features/status/index.ts";
 import { queueApi } from "./features/queue/index.ts";
 import { SettingsView, WorkspacesView } from "./features/settings/index.ts";
+import { NeedsYou, TopicsContext, needsOf, useTold, useTopicsSource } from "./features/topics/index.ts";
 import { WorkspaceMenu } from "./features/workspaces/index.ts";
 import { MembersView } from "./features/tenants/index.ts";
 import { AdminView } from "./features/admin/index.ts";
@@ -48,7 +49,8 @@ function tabOf(route: Route): Tab | null {
     case "issue":
       // A plan read from the board is still under Plans: that is where its way back leads.
       // Status is a page of its own (issue #378), so an issue opened from it sits under Issues.
-      return route.from && route.from !== "status" ? "plans" : "issues";
+      // Needs you is one too.
+      return route.from === "plans" || route.from === "plans-done" ? "plans" : "issues";
     case "issues":
     case "new-issue":
     case "not-found":
@@ -538,6 +540,13 @@ export function App() {
     }
   }, [overview, route]);
 
+  // Whom a request for changes waits for follows from the draft's newest revision, so a new one
+  // reads the topics again; so does another workspace.
+  const topicsKey = overview ? `${overview.workspace ?? ""} ${overview.issues.map((i) => (i.draft ? `${i.draft.draft_id}:${i.draft.rev}` : "")).join(" ")}` : null;
+  const topics = useTopicsSource(me, topicsKey, live);
+  const needs = useMemo(() => needsOf(topics.view, overview, me), [topics.view, overview, me]);
+  useTold(needs.you, topics.view !== null && overview !== null && me !== null);
+
   if (needsLogin) {
     return <LoginPage />;
   }
@@ -561,12 +570,14 @@ export function App() {
   const page = isPage(route) || operatorOnly;
   /** On Status, or on a pull request opened from it. */
   const onStatus = route.view === "status" || (route.view === "pull" && route.from === "status");
+  const onNeeds = route.view === "needs-you";
   /** The views under the Issues tab that are about issues: the list, an issue, a link that named nothing. */
   const onIssues = route.view === "issues" || route.view === "issue" || route.view === "not-found";
   /** The plain issue list: nothing open in its place. */
   const list = route.view === "issues" || (onIssues && !selected);
 
   return (
+    <TopicsContext.Provider value={topics}>
     <div className="app">
       <header className="topbar">
         <div className="brand">
@@ -580,6 +591,20 @@ export function App() {
               <button type="button" className={page ? "" : "active"} aria-current={page ? undefined : "page"} onClick={() => page && closePage()} data-testid="place-map" title="The map, with issues, plans, companions and repos beside it">
                 Map
               </button>
+              {topics.view && me && (
+                <button
+                  type="button"
+                  className={onNeeds ? "active" : ""}
+                  aria-current={onNeeds ? "page" : undefined}
+                  onClick={() => go({ view: "needs-you" })}
+                  data-testid="place-needs-you"
+                  aria-label={needs.you.length > 0 ? `Needs you (${needs.you.length})` : undefined}
+                  title="What your teammates and the agents wait for you to do"
+                >
+                  Needs you
+                  <TabCount n={needs.you.length} />
+                </button>
+              )}
               <button
                 type="button"
                 className={onStatus ? "active" : ""}
@@ -662,7 +687,21 @@ export function App() {
         </section>
         {page ? (
           <main className="page" data-view={operatorOnly ? "operator" : route.view}>
-            {route.view === "status" && overview && !operatorOnly ? (
+            {route.view === "needs-you" && overview && !operatorOnly ? (
+              <NeedsYou
+                needs={needs}
+                loaded={topics.view !== null}
+                onGo={(to, need) => {
+                  // An agreement or a question about a part is read where the part is.
+                  const part = need.topic?.part;
+                  if (to.view === "map" && part) {
+                    navigate({ view: "map", sel: { kind: overview.map.map.seams?.some((s) => s.id === part) ? "seam" : "node", id: part } });
+                  } else {
+                    go(to);
+                  }
+                }}
+              />
+            ) : route.view === "status" && overview && !operatorOnly ? (
               <StatusView
                 overview={overview}
                 onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: "status" })}
@@ -838,8 +877,9 @@ export function App() {
               onSection={(section) => go({ view: "issue", issue: selected.issue, section, from: route.from })}
               // The back button says where it goes: the list, or the board the plan was opened from
               // (Escape goes up, to the part's inspector when one is selected).
-              backLabel={route.from === "status" ? "status" : route.from ? "all plans" : "all issues"}
-              onClose={() => go(route.from === "status" ? { view: "status" } : route.from ? { view: "plans", list: route.from } : { view: "issues", list: "open" })}
+              backLabel={route.from === "status" ? "status" : route.from === "needs-you" ? "needs you" : route.from ? "all plans" : "all issues"}
+              onClose={() => go(route.from === "status" || route.from === "needs-you" ? { view: route.from } : route.from ? { view: "plans", list: route.from } : { view: "issues", list: "open" })}
+              onOpenGoals={() => go({ view: "issues", list: "goals" })}
               onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
               planOnMap={selected.plan ? <PlanInspector issue={selected} onSelect={onSelectOnMap} showDecisions={false} /> : null}
               onLaunch={onLaunch}
@@ -901,5 +941,6 @@ export function App() {
         )}
       </div>
     </div>
+    </TopicsContext.Provider>
   );
 }

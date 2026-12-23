@@ -200,6 +200,7 @@ async fn approve_as(h: &H, user: &str, text: &str) -> rubato_protocol::DraftAppr
         )),
         CurrentUser(user.into()),
         Json(DraftApproveRequest {
+            over_changes: vec![],
             repo: "m0x6A/rubato".into(),
             number: 122,
             branch: BRANCH.into(),
