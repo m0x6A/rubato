@@ -46,8 +46,8 @@ Feature: Issues
   Scenario: An issue's parts show one at a time
     Given an issue with a plan and a session
     When a person opens it
-    Then they see its overview, and can choose its description, its plan, its room, its sessions, and its pull request when it has one
-    And its pull request opens on the pull request's own page
+    Then they see its overview, and can choose its description, its plan, its room and its sessions
+    And its pull request, when it has one, is a link in the header that opens the pull request's own page
     And what they typed in one part is still there when they come back to it
 
   @issues.read-description
@@ -108,3 +108,10 @@ Feature: Issues
     Then it is posted on GitHub as them, and Rubato links to it
     And a retry or a second click of that press posts nothing more
     And when GitHub does not answer, Rubato says the comment may be there and does not send it again
+
+  @issues.named-by-title
+  Scenario: An issue is named by its title wherever it is listed
+    Given a tracked issue
+    When a person sees it in the issue list, on the plans board, on Status or on a companion's lane
+    Then its title is what they read first and what opens it
+    And its key and its state are quiet under it

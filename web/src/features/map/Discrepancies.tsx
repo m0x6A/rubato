@@ -54,9 +54,13 @@ export function Discrepancies({ overview, onTake, onDismiss, onUndo, busy = fals
               <span>{r.text}</span>
               {canWrite && (
                 <span className="discrepancy-actions">
-                  <button type="button" disabled={busy || r.take.kind === "blocked"} onClick={() => onTake(r.take)} title={r.take.kind === "blocked" ? r.take.why : "Opens the map draft with this filled in; you add it"}>
-                    {takeLabel(r.take)}
-                  </button>
+                  {r.take.kind === "blocked" ? (
+                    <span className="muted">{takeLabel(r.take)}</span>
+                  ) : (
+                    <button type="button" disabled={busy} onClick={() => onTake(r.take)} title="Opens the map draft with this filled in; you add it">
+                      {takeLabel(r.take)}
+                    </button>
+                  )}
                   <button type="button" disabled={busy} onClick={() => onDismiss(r.key)} title="Hide it for everyone in this workspace; undo below">
                     Dismiss
                   </button>

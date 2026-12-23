@@ -1,6 +1,7 @@
 import type { IssueRef, IssueSummary, Overview } from "../../protocol.ts";
 import { closedUnmerged, isFinished } from "../../shared/finished.ts";
 import { approvalLabel, issueKey, relative } from "../../shared/format.ts";
+import { IssueLink } from "../../shared/IssueLink.tsx";
 import { groupPlans } from "./group.ts";
 import { MiniMap } from "./MiniMap.tsx";
 
@@ -19,10 +20,12 @@ function Row({ issue, overview, done, onOpen }: { issue: IssueSummary; overview:
       <div className="row">
         {plan && <MiniMap map={overview.map.map} layout={overview.layout} plan={plan} />}
         <span className="issue-main">
-          <button type="button" className="link" onClick={() => onOpen(issue.issue)}>
-            {issueKey(issue.issue)}
-          </button>{" "}
-          <span className="muted">{issue.title ?? plan?.title ?? ""}</span>
+          <IssueLink issue={issue.issue} title={issue.title ?? plan?.title} onOpen={() => onOpen(issue.issue)} />
+          {(issue.title ?? plan?.title) && (
+            <span className="issue-meta" aria-hidden="true">
+              {issueKey(issue.issue)}
+            </span>
+          )}
           <div className="chips">
             {(plan?.affected_parts ?? []).map((p) => (
               <span key={p.node} className={`chip part ${p.status}`}>
@@ -138,8 +141,8 @@ export function PlansBoard({ overview, done: showDone, onDone, onOpen }: Props) 
       </div>
       {view === "open" ? (
         <div className="plan-columns" data-testid="plan-columns">
-          <Column name="Proposed" note="A plan with no counted approval. An approval counts only while the plan fits the map." testid="plans-proposed" empty="No proposed plans." issues={proposed} done={false} {...row} />
-          <Column name="Open" note="Accepted and not merged yet." testid="plans-open" empty="No open plans." issues={open} done={false} {...row} />
+          <Column name="Waiting for approval" note="Proposed: a plan with no counted approval. An approval counts only while the plan fits the map." testid="plans-proposed" empty="No plan waits for a person." issues={proposed} done={false} {...row} />
+          <Column name="Approved, being built" note="Open: accepted and not merged yet." testid="plans-open" empty="None." issues={open} done={false} {...row} />
         </div>
       ) : (
         <Column name="Done" note="Plans of issues that merged or were closed on GitHub, newest first. Kept to read." testid="plans-done" empty="No finished plans." issues={done} done {...row} />

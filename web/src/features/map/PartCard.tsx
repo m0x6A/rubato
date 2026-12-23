@@ -1,6 +1,5 @@
-import { STATE_LABEL } from "../../shared/format.ts";
 import { type OnPin, useIssueDrop } from "./drop.ts";
-import { type DraftMarkLike, type GraphNode, approvalCounts, issueCounts, sessionCounts } from "./graph.ts";
+import { type DraftMarkLike, type GraphNode, partWarnings, sessionCounts } from "./graph.ts";
 import { type PartTraffic, compactRate, health, isRate, quietClass, quietText } from "./traffic.tsx";
 
 interface Props {
@@ -25,9 +24,6 @@ export function DraftBadge({ draft }: { draft: DraftMarkLike }) {
     </span>
   );
 }
-
-/** The order the strip shows issue states in: the progress model's, blocked and unknown last. */
-const STRIP_ORDER = ["planned", "started", "designing", "designed", "building", "in_review", "done", "blocked", "unknown"] as const;
 
 /** A small mark for the part's kind (issue #81): a context is a block, a contract two sheets, an external a dashed ring. */
 function KindGlyph({ kind }: { kind: GraphNode["kind"] }) {
@@ -54,47 +50,46 @@ function KindGlyph({ kind }: { kind: GraphNode["kind"] }) {
 export function PartCard({ node, selected, onPin, dim, draft, traffic }: Props) {
   // A part that exists only in the draft takes no pins (the server would refuse them).
   const { over, handlers } = useIssueDrop<HTMLDivElement>({ kind: "node", id: node.id }, draft?.state === "added" ? undefined : onPin);
-  const issues = issueCounts(node.issues);
   const sessions = sessionCounts(node.sessions);
-  const approvals = approvalCounts(node.issues);
+  const warnings = partWarnings(node);
   // Breathing means a session is working here now; unknown, idle or ended never breathe (AGENTS.md).
-  const working = (sessions.working ?? 0) > 0;
+  const working = sessions.working ?? 0;
   const rate = traffic !== undefined && isRate(traffic) ? traffic : undefined;
   const quiet = traffic !== undefined && !isRate(traffic) ? traffic : undefined;
   const tone = rate ? `observed health-${health(rate.errors, rate.calls)}` : quiet ? quietClass(quiet) : "";
   const quietWords = quiet ? quietText(quiet) : undefined;
-  const classes = ["map-node", node.kind, tone, node.paint ? `paint-${node.paint}` : "", working ? "work" : "", selected ? "selected" : "", dim ? "dim" : "", draft ? `draft draft-${draft.state}` : "", over ? "drop-over" : ""].filter(Boolean).join(" ");
+  const classes = ["map-node", node.kind, tone, node.paint ? `paint-${node.paint}` : "", working > 0 ? "work" : "", selected ? "selected" : "", dim ? "dim" : "", draft ? `draft draft-${draft.state}` : "", over ? "drop-over" : ""].filter(Boolean).join(" ");
   return (
     <div className={classes} data-testid={`node-${node.id}`} title={node.description} {...handlers}>
       <div className="title">
         <KindGlyph kind={node.kind} />
         <span className="id">{node.id}</span>
+      </div>
+      {/* One line under the name (issue #390): what kind of part it is, who works on it now, and how
+          many things here call for a person. Everything else is one click away, in the inspector. */}
+      <div className="node-line">
         <span className="kind">{node.kind}</span>
-      </div>
-      <div className="badges">
-        {draft && <DraftBadge draft={draft} />}
-        {Object.entries(issues).map(([state, n]) => (
-          <span key={state} className={`badge ${state}`}>
-            {n} {STATE_LABEL[state as keyof typeof STATE_LABEL].toLowerCase()}
-          </span>
-        ))}
-        {Object.entries(sessions).map(([status, n]) => (
-          <span key={status} className={`badge ${status}`} title="sessions">
-            {n} session{n === 1 ? "" : "s"} {status}
-          </span>
-        ))}
-        {node.paint && <span className={`badge ${node.paint === "new" ? "designing" : ""}`}>{node.paint} by a plan</span>}
-        {node.planned.length > 0 && (
-          <span className="badge planned-here" title={`Open plans that name this part, of issues not pinned here: ${node.planned.map((i) => `#${i.issue.number}`).join(", ")}`}>
-            {node.planned.length} plan{node.planned.length === 1 ? "" : "s"} name it
+        {working > 0 && <span className="node-working">{working} working</span>}
+        {warnings.length > 0 && (
+          <span className="node-warn" title={warnings.join("\n")} data-testid={`warnings-${node.id}`}>
+            <span aria-hidden="true">⚠ {warnings.length}</span>
+            <span className="sr-only">
+              {warnings.length} thing{warnings.length === 1 ? "" : "s"} to look at
+            </span>
           </span>
         )}
-        {approvals.stale > 0 && (
-          <span className="badge approval-stale" title="the plan changed after it was approved">
-            {approvals.stale} approval{approvals.stale === 1 ? "" : "s"} stale
-          </span>
-        )}
+        {/* What a screen reader would otherwise have to open the inspector for. */}
+        <span className="sr-only">
+          {node.issues.length > 0 && ` ${node.issues.length} issue${node.issues.length === 1 ? "" : "s"} pinned here.`}
+          {node.planned.length > 0 && ` ${node.planned.length} plan${node.planned.length === 1 ? " names" : "s name"} it.`}
+        </span>
+        {node.paint && <span className="sr-only">{node.paint} by a plan</span>}
       </div>
+      {draft && (
+        <div className="badges">
+          <DraftBadge draft={draft} />
+        </div>
+      )}
       {quietWords && (
         <div className="part-quiet" data-testid={`part-quiet-${node.id}`}>
           {quietWords}
@@ -111,15 +106,7 @@ export function PartCard({ node, selected, onPin, dim, draft, traffic }: Props) 
           <span className="unit">/min</span>
         </div>
       )}
-      {node.findings.length > 0 && <div className="warn">⚠ {node.findings.length} finding{node.findings.length === 1 ? "" : "s"}</div>}
       {over && <div className="drop-hint">Drop to pin here</div>}
-      {node.issues.length > 0 && (
-        <div className="activity" aria-hidden="true">
-          {STRIP_ORDER.filter((st) => issues[st]).map((st) => (
-            <span key={st} data-state={st} className={st} style={{ flexGrow: issues[st] }} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }

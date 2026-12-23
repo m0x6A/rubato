@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { companion, overview } from "../../../test/fixtures.ts";
 import type { SessionState } from "../../protocol.ts";
@@ -46,8 +46,11 @@ describe("how a companion's Claude Code is billed (ADR 0076)", () => {
         ],
       }),
     );
+    // On request: the lane itself says only what is needed to use it (issue #390).
+    expect(screen.queryByTestId(`auth-${MINE}`)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Details of box" }));
     expect(screen.getByTestId(`auth-${MINE}`)).toHaveTextContent("API key");
-    expect(screen.queryByTestId("auth-22222222-2222-2222-2222-222222222222")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Details of alice" })).toBeNull();
     expect(AUTH_LABEL["bedrock"]).toBe("Bedrock");
   });
 });

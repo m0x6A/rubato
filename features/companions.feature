@@ -24,10 +24,11 @@ Feature: Companions
     And it cannot connect again without pairing
 
   @companions.headless-badge
-  Scenario: A headless companion shows as headless
+  Scenario: A companion's details say it is headless
     Given a person paired a headless companion
-    When anyone opens Companions
-    Then that companion is marked headless
+    When anyone opens that companion's details in Companions
+    Then they say it is headless and whose it is
+    And the lane itself does not
 
   @companions.agent-line
   Scenario: A launched session shows what its agent says it is doing, with its age
@@ -45,3 +46,9 @@ Feature: Companions
     When they follow it
     Then the pairing view shows the command to run with this Rubato's address, where the code goes, and how to start the companion
     And someone who has a companion already sees their lanes, with pairing one step away
+
+  @companions.session-opens-issue
+  Scenario: A session on a lane leads to its issue
+    Given a companion with a session on a tracked issue
+    When a person chooses that session's issue on the lane
+    Then the issue opens

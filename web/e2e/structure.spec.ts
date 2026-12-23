@@ -86,7 +86,7 @@ test("every address shows one view, with nothing stacked above it, under a top b
   for (const lens of ["Structure", "Data flow", "Control flow"]) {
     await band.getByRole("radio", { name: new RegExp(`^${lens}`) }).click();
     await expect(band.locator("details.map-key")).not.toHaveAttribute("open", "");
-    const rows = await band.evaluate((el) => new Set([...el.querySelectorAll(".map-band-row > *")].map((c) => Math.round(c.getBoundingClientRect().top / 20))).size);
+    const rows = await band.evaluate((el) => new Set([...el.querySelectorAll(".map-band-row > *")].map((c) => c.getBoundingClientRect()).map((r) => Math.round((r.top + r.height / 2) / 20))).size);
     expect(rows, lens).toBe(1);
     // The row, and under it only the folded key.
     expect((await band.boundingBox())!.height, lens).toBeLessThan(90);
@@ -121,7 +121,7 @@ test("findings have their own view: a quiet link in the panel, the list one step
     await expect(page.locator('[data-view="findings"]')).toContainText("Nothing: the map, the plans and what is observed agree.");
     return;
   }
-  await expect(link).toHaveText(new RegExp(`^${n} findings?$`));
+  await expect(link).toHaveText(new RegExp(`^${n} findings?: where the map and the work disagree$`));
   await expect(page.getByTestId("findings")).toHaveCount(0);
   await link.click();
   await expect(page).toHaveURL(/#\/findings$/);

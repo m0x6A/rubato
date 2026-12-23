@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { Me, Overview } from "../../protocol.ts";
+import { BackLink } from "../../shared/BackLink.tsx";
 import { companionsApi } from "./api.ts";
 import { type LaneActions, Lanes } from "./Lanes.tsx";
 
@@ -91,11 +92,7 @@ export function CompanionsPanel({ overview, me, onChanged, pairing = false, onPa
   if (pairing) {
     return (
       <section data-testid="companions">
-        <p>
-          <button type="button" onClick={() => onPairDone?.(null)}>
-            ← all companions
-          </button>
-        </p>
+        <BackLink to="all companions" onBack={() => onPairDone?.(null)} />
         <PairCompanion
           onPaired={(text) => {
             onChanged();
@@ -108,12 +105,14 @@ export function CompanionsPanel({ overview, me, onChanged, pairing = false, onPa
   const own = hasOwn(overview, me);
   return (
     <section data-testid="companions">
+      {/* The word is Rubato's own, so the view says what one is. */}
+      <p className="muted view-purpose">The machines that run agents, and what each is working on.</p>
       {!own && me && <PairCompanion onPaired={() => onChanged()} />}
       {msg && <p className="warn">{msg}</p>}
       <Lanes overview={overview} me={me} onRevoke={(id) => void revoke(id)} {...queueActions} />
       {own && onPair && (
         <p className="pair-another">
-          <button type="button" className="link" data-testid="pair-another" onClick={onPair}>
+          <button type="button" data-testid="pair-another" onClick={onPair}>
             Pair another machine
           </button>
         </p>

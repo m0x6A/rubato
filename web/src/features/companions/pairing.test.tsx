@@ -68,8 +68,10 @@ describe("pairing a companion (N17)", () => {
     const revoked = companion("m0x6A", false, { companion_id: "33333333-3333-3333-3333-333333333333", revoked_at: new Date().toISOString() });
     render(<CompanionsPanel overview={overview({ companions: [mine, theirs, revoked] })} me={me} onChanged={onChanged} {...noQueue} />);
 
-    expect(within(screen.getByTestId("companion-alice")).queryByRole("button", { name: /revoke/i })).toBeNull();
-    // One button in total: my live pairing has it, my revoked one and alice's do not.
+    // One lane in total has details to open: my live pairing. My revoked one and alice's do not.
+    const details = screen.getAllByRole("button", { name: /^Details of/ });
+    expect(details).toHaveLength(1);
+    fireEvent.click(details[0] as HTMLElement);
     const buttons = screen.getAllByRole("button", { name: "Revoke m0x6A-laptop" });
     expect(buttons).toHaveLength(1);
     fireEvent.click(buttons[0] as HTMLElement);

@@ -326,7 +326,7 @@ export function TrafficLine({ traffic, quietSeams, toSettle, now = Date.now() }:
       </span>
       {toSettle && (
         <button type="button" className={toSettle.count > 0 ? "link warn" : "link"} data-testid="to-settle" onClick={toSettle.onOpen}>
-          {toSettle.count > 0 ? `${toSettle.count} to settle with the map` : "map versus territory"}
+          {toSettle.count > 0 ? `${toSettle.count} difference${toSettle.count === 1 ? "" : "s"} from the map` : "compare with the map"}
         </button>
       )}
     </p>

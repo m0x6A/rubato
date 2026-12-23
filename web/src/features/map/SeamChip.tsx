@@ -1,6 +1,5 @@
 import { type OnPin, useIssueDrop } from "./drop.ts";
-import type { DraftMarkLike, GraphEdge } from "./graph.ts";
-import { windowText } from "../findings/index.ts";
+import { type DraftMarkLike, type GraphEdge, seamWarnings } from "./graph.ts";
 import { health } from "./traffic.tsx";
 
 interface Props {
@@ -25,13 +24,14 @@ export function SeamChip({ seam, selected, onSelect, onPin, draft, traffic }: Pr
   const plans = seam.openPlans.length;
   const classes = ["seam-chip", "nodrag", "nopan", seam.collision || seam.findings.length ? "collision" : seam.quietFor !== undefined ? "quiet" : plans ? "busy" : "", traffic && seam.traffic && seam.quietFor === undefined ? `live health-${health(seam.traffic.errors, seam.traffic.forward_calls + seam.traffic.reverse_calls)}` : "", selected ? "selected" : "", draft ? `draft draft-${draft.state}` : "", over ? "drop-over" : ""].filter(Boolean).join(" ");
   const pinned = seam.issues.length;
+  const warnings = seamWarnings(seam);
   return (
     <button
       type="button"
       className={classes}
       data-testid={`seam-${seam.id}`}
       aria-pressed={selected}
-      title={`Seam ${seam.from} → ${seam.to}, owned by ${seam.owner}${seam.carries ? `: ${seam.carries}` : ""}`}
+      title={`Seam ${seam.from} → ${seam.to}, owned by ${seam.owner}${seam.carries ? `: ${seam.carries}` : ""}${warnings.length ? `\n⚠ ${warnings.join("\n⚠ ")}` : ""}`}
       onClick={(e) => {
         e.stopPropagation();
         onSelect(seam.id);
@@ -39,22 +39,21 @@ export function SeamChip({ seam, selected, onSelect, onPin, draft, traffic }: Pr
       {...handlers}
     >
       {seam.id}
-      {traffic && ` · ${traffic}`}
       {draft && ` · ${draft.state === "added" ? "draft" : draft.state === "changed" ? "changed in draft" : "removed in draft"} · ${draft.author}`}
-      {plans > 0 && <span className="count">{`${plans} plan${plans === 1 ? "" : "s"}`}</span>}
-      {pinned > 0 && ` · ${pinned} issue${pinned === 1 ? "" : "s"}`}
-      {/* One mark for trouble, however many kinds; each kind is said to a screen reader and in the inspector. */}
-      {(seam.findings.length > 0 || seam.quietFor !== undefined || seam.collision) && (
-        <>
-          {" "}
-          <span aria-hidden="true">⚠</span>
-          <span className="sr-only">
-            {seam.findings.length > 0 && ` ${seam.findings.length} finding${seam.findings.length === 1 ? "" : "s"}: a plan sends something over this seam that it does not join`}
-            {seam.quietFor !== undefined && ` no calls observed on this seam in the last ${windowText(seam.quietFor)}, though both its parts show traffic`}
-            {seam.collision && " two open plans touch this seam"}
-          </span>
-        </>
+      {/* One mark for trouble, with how much of it (issue #390); what it is, and the plans and
+          issues that merely touch the seam, are in the inspector and said to a screen reader. */}
+      {warnings.length > 0 && <span className="chip-warn" aria-hidden="true">{` ⚠ ${warnings.length}`}</span>}
+      {traffic && (
+        <span className="chip-traffic">
+          <span className="sr-only"> · </span>
+          {traffic}
+        </span>
       )}
+      <span className="sr-only">
+        {plans > 0 && ` ${plans} open plan${plans === 1 ? "" : "s"}.`}
+        {pinned > 0 && ` ${pinned} issue${pinned === 1 ? "" : "s"}.`}
+        {warnings.map((w) => ` ${w}.`)}
+      </span>
     </button>
   );
 }

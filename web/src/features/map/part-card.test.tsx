@@ -5,7 +5,7 @@ import type { IssueSummary, SessionState, SessionStatus } from "../../protocol.t
 import { buildGraph } from "./graph.ts";
 import { PartCard } from "./PartCard.tsx";
 
-// Issue #81, design §6: a part at work breathes; a part at rest shows its issues as a strip.
+// Issue #81, design §6: a part at work breathes; a part at rest is quiet.
 
 const ref = (n: number) => ({ repo: "m0x6A/rubato", number: n });
 function session(n: number, status: SessionStatus): SessionState {
@@ -32,19 +32,21 @@ describe("a part at work and at rest (issue #81)", () => {
     });
   }
 
-  it("shows its issues as a strip, one segment per state, as wide as its count", () => {
-    const c = card([issue(1, "rubato-server"), issue(2, "rubato-server", { progress: { issue: ref(9), state: "building", last_seen: new Date().toISOString() } }), issue(3, "rubato-server", { progress: { issue: ref(9), state: "building", last_seen: new Date().toISOString() } })]);
-    const segments = [...c.querySelectorAll(".activity > span")] as HTMLElement[];
-    expect(segments.map((s) => [s.dataset["state"], s.style.flexGrow])).toEqual([
-      ["planned", "1"],
-      ["building", "2"],
-    ]);
-    expect(c.querySelector(".activity")).toHaveAttribute("aria-hidden", "true");
+  it("says its kind, who works on it, and nothing else when nothing calls for a person (issue #390)", () => {
+    const c = card([withSession(1, "working"), withSession(2, "idle"), issue(3, "rubato-server")]);
+    expect(c.querySelector(".node-line")).toHaveTextContent(/^context1 working 3 issues pinned here\.$/);
+    // The count of issues is for a screen reader; sighted, it is in the inspector.
+    expect(c.querySelector(".node-line > .sr-only")).toHaveTextContent("3 issues pinned here.");
+    expect(c.querySelector(".badge")).toBeNull();
+    expect(c.querySelector("svg.kind-glyph")).not.toBeNull();
   });
 
-  it("has no strip without issues, and a glyph for its kind", () => {
-    const c = card([]);
-    expect(c.querySelector(".activity")).toBeNull();
-    expect(c.querySelector("svg.kind-glyph")).not.toBeNull();
+  it("has one warning mark, with how many things need a person and which", () => {
+    const progress = (n: number) => ({ issue: ref(n), state: "blocked" as const, reason: "spend cap", last_seen: new Date().toISOString() });
+    card([issue(1, "rubato-server", { progress: progress(1) }), issue(2, "rubato-server", { progress: progress(2) })]);
+    const mark = screen.getByTestId("warnings-rubato-server");
+    expect(mark).toHaveTextContent("⚠ 2");
+    expect(mark).toHaveTextContent("2 things to look at");
+    expect(mark.title.split("\n")).toEqual(["m0x6A/rubato#1 is blocked: spend cap", "m0x6A/rubato#2 is blocked: spend cap"]);
   });
 });

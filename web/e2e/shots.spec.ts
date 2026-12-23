@@ -297,7 +297,6 @@ const SURFACES: { name: string; setup: (page: Page) => Promise<void> }[] = [
     setup: async (page) => {
       await page.goto("/#/pulls/m0x6A/rubato/917");
       await expect(page.getByTestId("pull-page")).toBeVisible();
-      await expect(page.getByTestId("node-web")).toBeVisible();
       await page.waitForTimeout(800);
     },
   },
@@ -341,6 +340,8 @@ test.describe("screenshots", () => {
           await page.waitForTimeout(600);
           await page.screenshot({ path: `${dir}/${surface.name}-${theme}-${size.name}.png` });
           written += 1;
+          // An overview read still under way when the page closes is not this test's to fail on.
+          await page.unrouteAll({ behavior: "ignoreErrors" });
         });
       }
     }

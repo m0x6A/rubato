@@ -310,8 +310,9 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
       {stale.length > 0 && !frozen && <p className="warn">Remove the {stale.length === 1 ? "change" : "changes"} that no longer {stale.length === 1 ? "applies" : "apply"} before proposing.</p>}
 
       <div className="draft-actions">
-        {!frozen && (
-          <button type="button" className="primary" disabled={busy || ops.length === 0 || stale.length > 0} onClick={() => void openReview()}>
+        {/* Nothing to propose until there is a change: until then adding a part is the next step. */}
+        {!frozen && ops.length > 0 && (
+          <button type="button" className="primary" disabled={busy || stale.length > 0} onClick={() => void openReview()}>
             Propose map change…
           </button>
         )}
@@ -485,7 +486,7 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
 
       {!frozen && adding === null && (
         <p className="draft-actions">
-          <button type="button" data-testid="draft-add-part" onClick={() => setAdding("part")}>
+          <button type="button" className={ops.length === 0 && !selectedNode && !selectedSeam ? "primary" : undefined} data-testid="draft-add-part" onClick={() => setAdding("part")}>
             Add part…
           </button>
           <button type="button" data-testid="draft-add-seam" onClick={() => setAdding("seam")}>

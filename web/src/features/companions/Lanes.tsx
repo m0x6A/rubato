@@ -3,6 +3,8 @@ import { Confirm } from "../../shared/Confirm.tsx";
 import type { AgentLine, IssueRef, IssueSummary, Me, Overview, PairingInfo, QueuedIssue, SessionState, SessionStatus } from "../../protocol.ts";
 import { getIssueDrag, hasIssueDrag } from "../../shared/dnd.ts";
 import { issueKey, relative } from "../../shared/format.ts";
+import { IssueLink } from "../../shared/IssueLink.tsx";
+import { Menu } from "../../shared/Menu.tsx";
 import { AgentLineView, agentLineFor } from "./AgentLine.tsx";
 
 /**
@@ -50,6 +52,8 @@ export interface LaneActions {
   /** Launch on that lane's companion. Only the issue and the companion are sent; the server resolves the caps. */
   onStart: (issue: IssueRef, companionId: string) => void;
   onRevoke: (companionId: string) => void;
+  /** Open the issue a session or a queued entry is for. */
+  onOpenIssue?: ((issue: IssueRef) => void) | undefined;
 }
 
 interface LaneProps extends LaneActions {
@@ -85,11 +89,14 @@ export function fleetParts(overview: Overview): Map<string, FleetPart> {
 /** How a companion's Claude Code is billed, when not the developer's own login (ADR 0076). */
 export const AUTH_LABEL: Record<string, string> = { api_key: "API key", bedrock: "Bedrock", vertex: "Vertex" };
 
-function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, staleMs, fleet, onQueue, onReorder, onUnqueue, onStart, onRevoke }: LaneProps) {
+function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, staleMs, fleet, onQueue, onReorder, onUnqueue, onStart, onRevoke, onOpenIssue }: LaneProps) {
   // "yes": an issue is over this lane and it will take it; "no": it is not the caller's lane.
   const [over, setOver] = useState<"yes" | "no" | null>(null);
   const takes = own && !c.revoked_at;
   const order = queue.map((q) => q.issue);
+  const [more, setMore] = useState(false);
+  const billed = c.claude_auth ? AUTH_LABEL[c.claude_auth] : undefined;
+  const hasMore = takes || c.client === "headless" || billed !== undefined;
 
   const dragOver = (e: DragEvent<HTMLElement>) => {
     if (!hasIssueDrag(e)) {
@@ -123,9 +130,17 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
     next.splice(to, 0, it as IssueRef);
     onReorder(c.companion_id, next);
   };
+  // An issue Rubato tracks here can be opened; another (queued, not pinned) is only named.
+  const titleOf = (ref: IssueRef) => issues.find((x) => sameIssue(x.issue, ref))?.title ?? titles.get(issueKey(ref));
+  /** The key for the quiet line; nothing when the key already stands in for a title nobody knows. */
+  const keyOnce = (ref: IssueRef) => (titleOf(ref) ? `${issueKey(ref)} · ` : "");
+  const nameOf = (ref: IssueRef) => {
+    const tracked = issues.find((x) => sameIssue(x.issue, ref));
+    const title = titleOf(ref);
+    return tracked && onOpenIssue ? <IssueLink issue={ref} title={title} onOpen={() => onOpenIssue(ref)} /> : <strong className="issue-link">{title ?? issueKey(ref)}</strong>;
+  };
   const state = c.revoked_at ? "revoked" : c.connected ? "connected" : c.last_seen ? `last seen ${relative(c.last_seen)}` : "never connected";
-  // A connected companion's bar stays full: a hung but connected one is the alert's job.
-  const share = c.connected ? 1 : freshness(c.last_seen, Date.now(), staleMs);
+  const share = freshness(c.last_seen, Date.now(), staleMs);
 
   return (
     <li
@@ -144,37 +159,40 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
       <header data-testid={`companion-${c.user}`}>
         <span>
           <i className={c.connected && !c.revoked_at ? "led live" : "led"} aria-hidden="true" /> <strong>{c.hostname}</strong> <span className="muted">{own ? "yours" : c.user}</span>
-          {c.client === "headless" && (
-            <span className="badge" title={`Agent-only client owned by ${c.user}: no terminal, each turn a claude -p child`}>
-              headless
-            </span>
-          )}
-          {c.claude_auth && AUTH_LABEL[c.claude_auth] && (
-            <span className="badge" data-testid={`auth-${c.companion_id}`} title={`Claude Code here is billed through ${AUTH_LABEL[c.claude_auth]}: spend is real money per token`}>
-              {AUTH_LABEL[c.claude_auth]}
-            </span>
-          )}
           <div className={c.connected && !c.revoked_at ? "muted" : "warn"}>{state}</div>
-          {!c.revoked_at && (
+          {/* Connected says it all; the bar is for one that is not, draining towards the alert (#105). */}
+          {!c.revoked_at && !c.connected && (
             <span className="fresh" data-testid={`fresh-${c.companion_id}`} data-share={share.toFixed(2)} aria-hidden="true">
-              <b className={c.connected ? "live" : share > 0 ? "fading" : "stale"} style={{ width: `${Math.round(share * 100)}%` }} />
+              <b className={share > 0 ? "fading" : "stale"} style={{ width: `${Math.round(share * 100)}%` }} />
             </span>
           )}
         </span>
-        {/* Revoking cannot be taken back from here: the machine has to be paired again. Asked once. */}
-        {own && !c.revoked_at && (
-          <Confirm
-            ask="revoke"
-            askLabel={`Revoke ${c.hostname}`}
-            confirm={`Revoke ${c.hostname}`}
-            confirmTestId={`confirm-revoke-${c.companion_id}`}
-            keep="Keep it"
-            onConfirm={() => onRevoke(c.companion_id)}
-            explain={<span className="warn">It starts no more sessions for you until it is paired again.</span>}
-            wrap={(question) => <span className="settings-delete">{question}</span>}
-          />
+        {hasMore && (
+          <button type="button" aria-expanded={more} aria-controls={`about-${c.companion_id}`} aria-label={`Details of ${c.hostname}`} onClick={() => setMore((m) => !m)}>
+            Details
+          </button>
         )}
       </header>
+      {/* What kind of machine it is, how it is billed, and the rare way to end it: on request (issue #390). */}
+      {hasMore && more && (
+        <div id={`about-${c.companion_id}`} className="lane-about" data-testid={`about-${c.companion_id}`}>
+          {c.client === "headless" && <p>Headless: an agent-only client owned by {c.user}. It has no terminal; each turn is a claude -p child.</p>}
+          {billed && <p data-testid={`auth-${c.companion_id}`}>Claude Code here is billed through {billed}: spend is real money per token.</p>}
+          {/* Revoking cannot be taken back from here: the machine has to be paired again. Asked once. */}
+          {takes && (
+            <Confirm
+              ask="Revoke…"
+              askLabel={`Revoke ${c.hostname}`}
+              confirm={`Revoke ${c.hostname}`}
+              confirmTestId={`confirm-revoke-${c.companion_id}`}
+              keep="Keep it"
+              onConfirm={() => onRevoke(c.companion_id)}
+              explain={<span className="warn">It starts no more sessions for you until it is paired again.</span>}
+              wrap={(question) => <span className="settings-delete">{question}</span>}
+            />
+          )}
+        </div>
+      )}
       {over === "no" && <p className="warn" role="status">{c.revoked_at ? "This companion is revoked: it takes no issues." : `This is ${c.user}'s companion: you can queue issues only on your own.`}</p>}
       {over === "yes" && <p className="drop-hint">Drop to queue here</p>}
 
@@ -187,7 +205,7 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
             return (
               <li key={s.session_id ?? i} className="lane-row" data-testid="lane-session">
                 <span>
-                  {s.issue ? issueKey(s.issue) : <span className="warn">no issue{s.branch ? ` (branch ${s.branch})` : ""}</span>}
+                  {s.issue ? nameOf(s.issue) : <span className="warn">no issue{s.branch ? ` (branch ${s.branch})` : ""}</span>}
                   {part?.kind === "lead" && (
                     <span className="badge" data-testid="fleet-lead" title={`${c.user}'s lead agent: it starts, messages and stops only the workers it launched for ${c.user}`}>
                       lead
@@ -199,7 +217,7 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
                     </span>
                   )}
                   <div className="muted">
-                    seen {relative(s.last_seen)}
+                    {s.issue ? keyOnce(s.issue) : ""}seen {relative(s.last_seen)}
                     {s.spend_usd !== undefined && s.spend_usd !== null ? ` · $${s.spend_usd.toFixed(2)}` : ""}
                   </div>
                   {line && <AgentLineView line={line} session={s} />}
@@ -259,24 +277,25 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
                 }}
               >
                 <span>
-                  {key} <span className="muted">{tracked?.title ?? titles.get(key) ?? ""}</span>
+                  {nameOf(q.issue)}
                   <div className="muted">
-                    queued by {q.queued_by} {relative(q.queued_at)}
+                    {keyOnce(q.issue)}queued by {q.queued_by} {relative(q.queued_at)}
                     {why ? ` · ${why}` : ""}
                   </div>
                   {q.last_start_error && <div className="warn">did not start: {q.last_start_error}</div>}
                 </span>
                 {takes && (
                   <span className="row-end">
-                    <button type="button" aria-label={`Move ${key} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
-                      ↑
-                    </button>
-                    <button type="button" aria-label={`Move ${key} down`} disabled={i === queue.length - 1} onClick={() => move(i, i + 1)}>
-                      ↓
-                    </button>
-                    <button type="button" aria-label={`Remove ${key} from the queue`} onClick={() => onUnqueue(q.issue, c.companion_id)}>
-                      Remove
-                    </button>
+                    {/* Order and removal are rare, and dragging does the first too: behind one menu. */}
+                    <Menu button="⋯" buttonLabel={`Change ${key} in the queue`} menuLabel={`${key} in the queue`}>
+                      {(close) => (
+                        <>
+                          {entry(close, `Move ${key} up`, "Move up", i === 0, () => move(i, i - 1))}
+                          {entry(close, `Move ${key} down`, "Move down", i === queue.length - 1, () => move(i, i + 1))}
+                          {entry(close, `Remove ${key} from the queue`, "Remove", false, () => onUnqueue(q.issue, c.companion_id))}
+                        </>
+                      )}
+                    </Menu>
                     <button type="button" className="primary" aria-label={`Start ${key}`} disabled={why !== null} title={why ?? `Start a session for ${key} on ${c.hostname}`} onClick={() => onStart(q.issue, c.companion_id)}>
                       Start
                     </button>
@@ -288,6 +307,27 @@ function Lane({ companion: c, own, sessions, agentLines, queue, issues, titles, 
         </ol>
       )}
     </li>
+  );
+}
+
+/** One entry of a queued issue's menu. */
+function entry(close: () => void, name: string, label: string, off: boolean, act: () => void) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      aria-label={name}
+      aria-disabled={off || undefined}
+      onClick={() => {
+        if (!off) {
+          close();
+          act();
+        }
+      }}
+    >
+      {label}
+    </button>
   );
 }
 

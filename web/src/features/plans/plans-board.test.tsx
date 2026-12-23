@@ -91,7 +91,7 @@ describe("the plans board (#265)", () => {
   it("a row opens its plan: the board hands the issue up", () => {
     const onOpen = vi.fn();
     render(<Shell ov={board()} onOpen={onOpen} />);
-    fireEvent.click(within(screen.getByTestId("plan-row-1")).getByRole("button", { name: "m0x6A/rubato#1" }));
+    fireEvent.click(within(screen.getByTestId("plan-row-1")).getByRole("button", { name: /m0x6A\/rubato#1$/ }));
     expect(onOpen).toHaveBeenCalledWith(ref(1));
     // The board itself shows no plan: the issue's Plan part does.
     expect(screen.getByTestId("plans-panel")).toBeInTheDocument();

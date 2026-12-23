@@ -145,7 +145,7 @@ test("drag a not-pinned issue onto a part and onto a seam", { tag: ["@pins.drag-
   await showNotPinned(page);
   await expect(page.getByTestId("backlog-row-903")).toHaveCount(0);
   await expect(page.getByTestId("backlog-row-901")).toHaveCount(0);
-  await expect(page.getByTestId("node-rubato-server")).toContainText("planned");
+  await expect(page.getByTestId("node-rubato-server")).toContainText(/\d+ issues? pinned here/);
   await expect(page.getByTestId("seam-web-server")).toContainText("1 issue");
 });
 
@@ -273,7 +273,7 @@ test("the data flow lens shows rubato-map.yml's flows with arrowheads", { tag: [
   for (const kind of ["data", "control"] as const) {
     const declared = flows(kind);
     const seamsWithout = seams.filter((s) => !(s.flows ?? []).some((f) => f.kind === kind)).length;
-    await page.getByRole("radio", { name: new RegExp(`^${kind === "data" ? "Data" : "Control"} flow \\(${declared.length}\\)$`) }).click();
+    await page.getByRole("radio", { name: new RegExp(`^${kind === "data" ? "Data" : "Control"} flow$`) }).click();
     // One labelled arrow per declared flow of the kind, and a faint plain arrow per seam without one.
     await expect(page.locator('[data-testid^="flow-"]')).toHaveCount(declared.length);
     await expect(withHead).toHaveCount(declared.length + seamsWithout);
@@ -325,7 +325,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion: motion });
     await page.goto("/");
     await expect(page.getByTestId("seam-web-server")).toBeVisible();
-    await page.getByRole("radio", { name: "Scenarios (4)" }).click();
+    await page.getByRole("radio", { name: "Scenarios" }).click();
     const player = page.getByRole("group", { name: "Scenario player" });
     await expect(player.getByRole("combobox", { name: "Scenario" })).toHaveValue("start-a-session");
     const caption = page.getByTestId("scenario-caption");
@@ -608,7 +608,7 @@ test("a ghost taken into the draft becomes a part with its service, and its call
   // The declared parts stay where they were: the ghosts sit in their own band.
   expect(await placed()).toBe(before);
   // Above the map, one line says how many things there are to settle; the list is a view of its own.
-  await expect(page.getByTestId("to-settle")).toHaveText("6 to settle with the map");
+  await expect(page.getByTestId("to-settle")).toHaveText("6 differences from the map");
   await expect(page.getByTestId("discrepancies")).toHaveCount(0);
   await openTerritory(page);
   await expect(page).toHaveURL(/#\/map\/territory$/);
@@ -617,7 +617,8 @@ test("a ghost taken into the draft becomes a part with its service, and its call
   await expect(list).toContainText("shop/checkout is running but not on the map");
   // Its call waits for its part.
   const edgeRow = list.getByTestId("discrepancy-edge").filter({ hasText: "shop/checkout calls rubato-server" });
-  await expect(edgeRow.getByRole("button", { name: "take the part into the draft first" })).toBeDisabled();
+  await expect(edgeRow).toContainText("take the part into the draft first");
+  await expect(edgeRow.getByRole("button", { name: /Add as a seam/ })).toHaveCount(0);
 
   // Take the ghost: the draft opens with the form filled in, and nothing is sent until it is submitted.
   const ghostRow = list.getByTestId("discrepancy-ghost").filter({ hasText: "shop/checkout" });

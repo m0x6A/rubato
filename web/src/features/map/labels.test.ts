@@ -59,4 +59,26 @@ describe("where a seam's labels sit in the By repo grouping (issue #144)", () =>
     expect(rects).toHaveLength(3);
     expect(rects[1]!.y).toBeLessThan(rects[0]!.y);
   });
+
+  it("a label placed before the one it blocks moves aside, so neither covers the other", () => {
+    // Three curves through one gap: greedy placing alone leaves the last with nowhere clear.
+    const at = (x: number, y: number): Rect => ({ x, y, width: 200, height: 80 });
+    const cards = new Map<string, Rect>([["a", at(0, 0)], ["b", at(0, 144)], ["c", at(0, 288)], ["d", at(400, 0)], ["e", at(400, 144)], ["f", at(400, 288)]]);
+    const stacks = [chipOnly("ae", "a", "e"), chipOnly("be", "b", "e"), chipOnly("ce", "c", "e"), chipOnly("bd", "b", "d"), chipOnly("bf", "b", "f")];
+    const placed = placeLabels(stacks, cards);
+    const rects = stacks.map((s) => {
+      const from = cards.get(s.from)!;
+      const to = cards.get(s.to)!;
+      return stackAt(s, { x: from.x + 200, y: from.y + 40 }, { x: to.x, y: to.y + 40 }, placed.get(s.key)!)[0]!;
+    });
+    let pairs = 0;
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const [p, q] = [rects[i]!, rects[j]!];
+        pairs += 1;
+        expect(p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y, `${stacks[i]!.key} over ${stacks[j]!.key}`).toBe(true);
+      }
+    }
+    console.log(`checked ${pairs} pairs of labels`);
+  });
 });

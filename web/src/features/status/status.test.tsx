@@ -147,7 +147,7 @@ describe("StatusView", () => {
     const rest = screen.getByTestId("status-without-pull");
     expect(within(rest).getByText("1 issue with no pull request")).toBeTruthy();
     expect(within(rest).getByText("Planned")).toBeTruthy();
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: `${REPO}#10` }));
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: new RegExp(`${REPO}#10$`) }));
     expect(onOpenIssue).toHaveBeenCalledWith({ repo: REPO, number: 10 });
     fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "PR #2" }));
     expect(onOpenPull).toHaveBeenCalledWith(REPO, 2);

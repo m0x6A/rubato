@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
+import { routeOverview } from "./fixtures/traffic.ts";
 import { openSection, showNotPinned } from "./shell.ts";
 
 // The UX walkthrough of 2026-11-26: what a person new to Rubato tripped over, made plain.
@@ -207,4 +208,120 @@ test("a flow says what it carries only on the seams of what is selected or point
   // A plan's flows are few and are what its lens is for: always said.
   await page.goto("/#/issues/m0x6A/rubato/901");
   await expect(page.locator('.flow-label:not(.quiet)')).toHaveCount(2);
+});
+
+// UX review 2026-12-23 (docs/design/ux-review-2026-12-23.md).
+
+/** Every pair of visible seam chips, and every chip against every part: what covers what. */
+async function coveredChips(page: Page): Promise<{ chips: number; pairs: number; covered: string[] }> {
+  return page.evaluate(() => {
+    const box = (e: Element) => ({ id: e.getAttribute("data-testid") ?? "", r: e.getBoundingClientRect() });
+    const chips = [...document.querySelectorAll(".seam-chip")].map(box);
+    const parts = [...document.querySelectorAll('[data-testid^="node-"]')].map(box);
+    const covered: string[] = [];
+    let pairs = 0;
+    chips.forEach((a, i) => {
+      for (const b of [...chips.slice(i + 1), ...parts]) {
+        pairs += 1;
+        if (a.r.right > b.r.left + 1 && b.r.right > a.r.left + 1 && a.r.bottom > b.r.top + 1 && b.r.bottom > a.r.top + 1) {
+          covered.push(`${a.id} and ${b.id}`);
+        }
+      }
+    });
+    return { chips: chips.length, pairs, covered };
+  });
+}
+
+test("no chip covers another chip or a part, in any lens", { tag: ["@map.labels-apart"] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/");
+  await expect(page.getByTestId("seam-companion-mcp")).toBeVisible();
+  for (const lens of ["Structure", "Data flow", "Control flow"]) {
+    await page.getByRole("radio", { name: lens }).click();
+    await expect.poll(async () => (await coveredChips(page)).covered, { message: lens }).toEqual([]);
+    const { chips, pairs } = await coveredChips(page);
+    console.log(`${lens}: checked ${chips} chips in ${pairs} pairs`);
+    expect(chips).toBeGreaterThan(10);
+  }
+});
+
+test("must fail: a chip moved onto another is caught", { tag: ["@map.labels-apart", "@selftest"] }, async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("seam-companion-mcp")).toBeVisible();
+  await page.evaluate(() => {
+    const [a, b] = [...document.querySelectorAll<HTMLElement>(".seam-label")];
+    a!.style.transform = b!.style.transform;
+  });
+  expect((await coveredChips(page)).covered.length).toBeGreaterThan(0);
+});
+
+test("a seam two plans touch has one mark, and the inspector says what it is", { tag: ["@map.one-warning-mark", "@findings.leads-to-it"] }, async ({ page }) => {
+  await page.goto("/");
+  const chip = page.getByTestId("seam-companion-server");
+  await expect(chip.locator(".chip-warn")).toHaveText(/^\s*⚠ \d+$/, { timeout: 20_000 });
+  await expect(chip.locator(".count")).toHaveCount(0);
+  await chip.click();
+  await expect(page.getByTestId("inspector-warnings")).toContainText("two open plans touch this seam: m0x6A/rubato#914, m0x6A/rubato#915");
+  // The same thing among the findings leads to both issues and to the seam.
+  await page.goto("/#/findings");
+  const finding = page.getByTestId("findings").getByRole("listitem").filter({ hasText: "companion-server" }).first();
+  await expect(finding.getByRole("button", { name: "Open #915" })).toBeVisible();
+  await finding.getByRole("button", { name: "Show companion-server" }).click();
+  await expect(page.getByTestId("inspector")).toContainText("companion-server");
+  await page.goto("/#/findings");
+  await finding.getByRole("button", { name: "Open #914" }).click();
+  await expect(page.getByTestId("issue-detail")).toContainText("m0x6A/rubato#914");
+});
+
+test("the player says one step's flow, and the map stays inside the canvas under it", { tag: ["@map.play-journey"] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/");
+  await expect(page.getByTestId("seam-web-server")).toBeVisible();
+  await page.getByRole("radio", { name: "Scenarios" }).click();
+  await expect(page.locator(".flow-label:not(.quiet)")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const canvas = document.querySelector(".map-canvas")!.getBoundingClientRect();
+        const parts = [...document.querySelectorAll('[data-testid^="node-"]')];
+        return parts.length > 5 && parts.every((p) => p.getBoundingClientRect().bottom <= canvas.bottom && p.getBoundingClientRect().top >= canvas.top);
+      }),
+    )
+    .toBe(true);
+});
+
+test("a list names an issue by its title, its key quiet under it", { tag: ["@issues.named-by-title"] }, async ({ page }) => {
+  await page.goto("/");
+  const row = page.getByTestId("issue-row-914");
+  await expect(row.locator(".issue-link")).toHaveText(/^Voice: plans show where they fit/);
+  await expect(row.locator(".issue-meta")).toContainText("m0x6A/rubato#914");
+  await page.getByTestId("tab-plans").click();
+  await expect(page.getByTestId("plan-row-914").locator(".issue-link")).toHaveText(/^Voice: plans show where they fit/);
+  await page.getByTestId("plan-row-914").locator(".issue-link").click();
+  await expect(page.getByTestId("issue-detail").getByRole("heading", { level: 2 })).toHaveText("Voice: plans show where they fit");
+});
+
+test("a lane says only what is needed to use it; its details say headless, billing and revoke", { tag: ["@companions.headless-badge"] }, async ({ page }) => {
+  const at = new Date().toISOString();
+  await routeOverview(page, (o) => ({
+    ...o,
+    companions: [
+      { companion_id: "c-mine", hostname: "my-desk", user: "m0x6A", connected: true, created_at: at, last_seen: at },
+      { companion_id: "c-bot", hostname: "ci-runner", user: "alice", connected: true, created_at: at, last_seen: at, client: "headless", claude_auth: "api_key" },
+    ],
+  }));
+  await page.goto("/#/companions");
+  const bot = page.getByTestId("lane-c-bot");
+  await expect(bot).toContainText("ci-runner");
+  await expect(bot).not.toContainText(/headless/i);
+  await bot.getByRole("button", { name: "Details of ci-runner" }).click();
+  await expect(bot).toContainText("Headless: an agent-only client owned by alice");
+  await expect(bot).toContainText("billed through API key");
+  await expect(bot.getByRole("button", { name: /revoke/i })).toHaveCount(0);
+  // Yours: revoke is among the details, asked once, with the focus on the way out.
+  const mine = page.getByTestId("lane-c-mine");
+  await mine.getByRole("button", { name: "Details of my-desk" }).click();
+  await mine.getByRole("button", { name: "Revoke my-desk" }).click();
+  await expect(mine.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });

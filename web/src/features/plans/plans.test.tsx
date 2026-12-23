@@ -152,9 +152,10 @@ describe("connected repos (issue #80)", () => {
     });
     render(<ConnectedRepos overview={ov} onOpenRepo={() => {}} />);
     const row = screen.getByTestId("repo-m0x6A/rubato");
-    expect(row).toHaveTextContent("covered");
-    expect(row).toHaveTextContent("5");
-    expect(screen.getByTestId("repo-acme/other")).toHaveTextContent("not covered");
+    expect(row).toHaveTextContent("5 open issues");
+    expect(row).not.toHaveTextContent(/covered/i);
+    expect(screen.getByTestId("repo-acme/other")).toHaveTextContent("Not in the map: no part names it.");
+    expect(screen.getByTestId("repo-acme/other")).toHaveTextContent("Not covered by the GitHub App");
     expect(screen.getByTestId("unattributed")).toHaveTextContent("main");
   });
 });

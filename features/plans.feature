@@ -68,7 +68,7 @@ Feature: Plans
   Scenario: Plans are read on a board of their own
     Given plans of issues that are open on GitHub, proposed and open
     When a person opens Plans with the panel widened
-    Then Proposed and Open are columns side by side, and a plan that is only a draft is among the proposed
+    Then the plans waiting for approval and the approved ones being built are columns side by side, and a plan that is only a draft is among the first
     And a row opens the plan as a part of its issue, with where it fits and its draft, while the map paints it
     And the way back from it is the board
 
@@ -83,8 +83,8 @@ Feature: Plans
   Scenario: Plans opened from another tab shows the board, and Back returns to the open issue
     Given a person with an issue open under Issues
     When they open the Plans tab
-    Then they see the board of plans, not that issue's plan
-    And going back in the browser shows the issue, still open
+    Then the board of plans takes the issue's place
+    And going back in the browser returns to the issue
 
   @plans.approve-by-comment
   Scenario: When Rubato cannot comment as a person, Accept plan says what to comment instead

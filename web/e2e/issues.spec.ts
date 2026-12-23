@@ -154,7 +154,7 @@ test("an issue's title, description and labels are edited from its description",
   await expect(detail.getByTestId("issue-body").locator("h2")).toHaveText("Now");
   await expect(detail.getByTestId("issue-labels")).toContainText("bug");
   // The header's title follows when GitHub is next read.
-  await expect(detail.locator(".issue-title")).toHaveText("Manage: an issue, edited", { timeout: 30_000 });
+  await expect(detail.locator(".issue-head h2")).toHaveText("Manage: an issue, edited", { timeout: 30_000 });
 });
 
 test("a comment is posted as yourself, once per press", { tag: ["@issues.comment-once"] }, async ({ page }) => {

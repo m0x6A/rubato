@@ -467,9 +467,9 @@ Where the stack differs from the sections above, the stack is what holds.
 | "Start as lead agent" behind a menu (§4) | a quiet link beside Start session | one primary, one quiet alternative, no menu for one entry |
 | Auto-arrange and By repo in a View menu (§7) | as designed; the button reads "By repo" while the grouping is on | the state is on the button, not only in the menu |
 | Discard draft through `Confirm` (§8) | behind More, with Undo in the notice and "Undo discard" in sight | it can be taken back, so it is forgiven, not confirmed |
-| Queue ↑ ↓ Remove in a row menu; lane badges on demand (§9) | not done | left as they are |
-| The operator's Purge and the session's Stop on `Confirm` (§3) | not done | Purge reads a count first; Stop arms in place |
-| Part cards and seam chips reduced (§7, Q1) | not done | waits for the answer to Q1 |
+| Queue ↑ ↓ Remove in a row menu; lane badges on demand (§9) | done 2026-12-23 (#390) | headless, billing and Revoke are behind the lane's Details button, not a title: a title cannot be read by keyboard or touch |
+| The operator's Purge and the session's Stop on `Confirm` (§3) | done 2026-12-23 (#390) | `Confirm` can read a count before it asks |
+| Part cards and seam chips reduced (§7, Q1) | done 2026-12-23 (#390) | Q1 answered a: sessions working and one ⚠ with a count |
 | `pnpm scenarios check --base origin/main` in CI (§12) | the flag exists; the workflow step is not added | the session's token may not change workflow files |
 
 ## 16. A quieter panel

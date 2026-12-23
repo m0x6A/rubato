@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ConnectedRepo, GraphOverview, GraphSourceStatus } from "../../protocol.ts";
-import { GraphLine, RackUnit, SharedGraphLines, rackScale } from "./ConnectedRepos.tsx";
+import { GraphLine, RackUnit, SharedGraphLines } from "./ConnectedRepos.tsx";
 import { graphLine, graphOf } from "./graph.ts";
 
 const NOW = Date.parse("2026-11-26T18:00:00Z");
@@ -57,7 +57,7 @@ describe("how a context graph source stands (issue #333, ADR 0084)", () => {
 
 describe("the Repos view says whether the context graph is flowing", () => {
   it("a repository's rack unit carries its source's line, with its state as a class and in words", () => {
-    render(<RackUnit repo={repo} max={rackScale([repo])} graph={source({})} regenSecs={900} now={NOW} />);
+    render(<RackUnit repo={repo} graph={source({})} regenSecs={900} now={NOW} />);
     const line = screen.getByTestId("graph-m0x6A/rubato");
     expect(line).toHaveTextContent("context graph: b35788b · checked 12m ago · 5,120 nodes");
     expect(line).toHaveAttribute("data-state", "current");
@@ -70,7 +70,7 @@ describe("the Repos view says whether the context graph is flowing", () => {
   });
 
   it("with the flag off there is no line at all: the unit is as before", () => {
-    render(<RackUnit repo={repo} max={rackScale([repo])} />);
+    render(<RackUnit repo={repo} />);
     expect(screen.queryByTestId("graph-m0x6A/rubato")).toBeNull();
   });
 

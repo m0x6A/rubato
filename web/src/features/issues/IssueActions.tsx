@@ -93,7 +93,7 @@ export function IssueActions({ issue, closed, pinned, offer, baseUpdatedAt, butt
 
   return (
     <span className="issue-actions" data-testid="issue-actions">
-      <Menu button={`${button} ▾`} buttonLabel={`Change ${key}…`} menuLabel={`Change ${key} on GitHub, as yourself`} buttonTestId="issue-actions-menu">
+      <Menu button={button === "⋯" ? button : `${button} ▾`} buttonLabel={`Change ${key}…`} menuLabel={`Change ${key} on GitHub, as yourself`} buttonTestId="issue-actions-menu">
         {(close) => (
           <>
             {off && (

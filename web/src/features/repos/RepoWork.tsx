@@ -50,7 +50,7 @@ export function RepoWork({ overview, repo, onOpenIssue, onOpenPull, onPin }: { o
               </span>
             )}{" "}
             {i.labels.map((l) => (
-              <span key={l} className="badge in">
+              <span key={l} className="badge">
                 {l}
               </span>
             ))}{" "}

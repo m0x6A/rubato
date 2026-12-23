@@ -148,7 +148,7 @@ describe("findings on conduits (design §5.4)", () => {
     const chip = inTraffic.getByTestId("seam-companion-server");
     expect(chip.classList.contains("quiet")).toBe(true);
     expect(chip.classList.contains("collision")).toBe(false);
-    expect(chip).toHaveTextContent("companion-server · no calls in 1 h");
+    expect(chip).toHaveTextContent(/^companion-server.* · no calls in 1 h/);
     expect(chip).toHaveTextContent("⚠");
     expect(chip).toHaveTextContent("no calls observed on this seam in the last 1 h, though both its parts show traffic");
     inTraffic.unmount();
@@ -358,7 +358,7 @@ describe("traffic stands out: pipes, vitals and part rates", () => {
     const opened: number[] = [];
     const settle = render(<MapView graph={buildGraph(withTraffic())} selected={null} onSelect={() => {}} toSettle={{ count: 3, onOpen: () => opened.push(1) }} />);
     fireEvent.click(await settle.findByTestId("to-settle"));
-    expect(settle.getByTestId("to-settle")).toHaveTextContent("3 to settle with the map");
+    expect(settle.getByTestId("to-settle")).toHaveTextContent("3 differences from the map");
     expect(opened).toEqual([1]);
     settle.unmount();
     const stale = render(<MapView graph={buildGraph(withTraffic({ state: "stale" }))} selected={null} onSelect={() => {}} />);

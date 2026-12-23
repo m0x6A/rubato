@@ -1,4 +1,4 @@
-import type { Finding } from "../../protocol.ts";
+import type { Finding, IssueRef, MapRef } from "../../protocol.ts";
 import { issueKey } from "../../shared/format.ts";
 
 /** A report window in the largest whole unit: "1 h", "30 min", "90 s", "1 d". */
@@ -58,20 +58,51 @@ export function findingText(f: Finding): string {
   }
 }
 
-export function Findings({ findings }: { findings: Finding[] }) {
+/** What a finding names that Rubato can show: its issues, and its part or seam. */
+export function findingPlaces(f: Finding): { issues: IssueRef[]; at: MapRef | null } {
+  const issues = "issues" in f ? f.issues : "issue" in f && f.issue ? [f.issue] : [];
+  return { issues, at: "seam" in f ? { kind: "seam", id: f.seam } : null };
+}
+
+interface Props {
+  findings: Finding[];
+  /** Open an issue; `canOpen` says whether Rubato has it here. */
+  onOpenIssue?: ((issue: IssueRef) => void) | undefined;
+  canOpen?: ((issue: IssueRef) => boolean) | undefined;
+  /** Show a seam on the map. */
+  onShow?: ((at: MapRef) => void) | undefined;
+}
+
+/** The findings, each with the way to what it is about: reading one is never a dead end. */
+export function Findings({ findings, onOpenIssue, canOpen = () => true, onShow }: Props) {
   if (findings.length === 0) {
     return null;
   }
   return (
-    <div className="findings" data-testid="findings">
-      <strong>
-        {findings.length} finding{findings.length === 1 ? "" : "s"}
-      </strong>
-      <ul>
-        {findings.map((f, i) => (
-          <li key={i}>{findingText(f)}</li>
-        ))}
-      </ul>
-    </div>
+    <ul className="plain findings" data-testid="findings" aria-label={`${findings.length} finding${findings.length === 1 ? "" : "s"}`}>
+      {findings.map((f, i) => {
+        const { issues, at } = findingPlaces(f);
+        const open = onOpenIssue ? issues.filter(canOpen) : [];
+        return (
+          <li key={i}>
+            <span>{findingText(f)}</span>
+            {(open.length > 0 || (at && onShow)) && (
+              <span className="finding-ways">
+                {open.map((r) => (
+                  <button key={issueKey(r)} type="button" onClick={() => onOpenIssue?.(r)}>
+                    Open #{r.number}
+                  </button>
+                ))}
+                {at && onShow && (
+                  <button type="button" onClick={() => onShow(at)}>
+                    Show {at.id}
+                  </button>
+                )}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

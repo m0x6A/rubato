@@ -29,7 +29,7 @@ async function connectCompanion(user: string): Promise<{ ws: WebSocket; companio
  * ADR 0071, plan 226 §3: what a launched agent says it is doing reaches the team as a line under
  * its session, with its age, through the companion's own launch.
  */
-test("a launched agent's line shows under its session in the companion lane", { tag: ["@companions.agent-line"] }, async ({ page }) => {
+test("a launched agent's line shows under its session in the companion lane", { tag: ["@companions.agent-line", "@companions.session-opens-issue"] }, async ({ page }) => {
   const pinned = await fetch(`${base}/api/t/default/w/default/pins`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ issue: ISSUE, target: { kind: "node", id: "web" } }) });
   expect(pinned.ok).toBe(true);
   const { ws, companion_id } = await connectCompanion("m0x6A");
@@ -54,5 +54,8 @@ test("a launched agent's line shows under its session in the companion lane", { 
   const line = page.getByTestId(`lane-${companion_id}`).getByTestId("agent-line");
   await expect(line).toContainText('"wiring the agent line"', { timeout: 20_000 });
   await expect(line).toContainText("web");
+  // The session is named by its issue, and leads to it.
+  await page.getByTestId(`lane-${companion_id}`).getByTestId("lane-session").locator("button.issue-link").click();
+  await expect(page.getByTestId("issue-detail")).toContainText(`${ISSUE.repo}#${ISSUE.number}`);
   ws.close();
 });
