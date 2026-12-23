@@ -1,24 +1,19 @@
 import type { ConnectedRepo, GraphOverview, GraphSourceStatus, IssueRef, MapRef, Overview } from "../../protocol.ts";
+import { BackLink } from "../../shared/BackLink.tsx";
 import { graphLine, graphOf } from "./graph.ts";
 import { RepoWork } from "./RepoWork.tsx";
 import { type RepoFeatures, repoFeatures } from "./provides.ts";
 
-type Max = { open_issues: number; plans: number; sessions: number; open_pulls: number };
-
-/** The team's largest count of each kind, so every repo's bars share one scale. */
-export function rackScale(repos: ConnectedRepo[]): Max {
-  const top = (f: (r: ConnectedRepo) => number) => Math.max(1, ...repos.map(f));
-  return { open_issues: top((r) => r.open_issues), plans: top((r) => r.plans), sessions: top((r) => r.sessions), open_pulls: top((r) => r.open_pulls ?? 0) };
-}
-
-/** One repo as a rack unit (issue #81, design §6): two lights (in the map, covered by the App) and four bars. */
-export function RackUnit({ repo: r, max, provides, graph, regenSecs, now, onOpen }: { repo: ConnectedRepo; max: Max; provides?: RepoFeatures | undefined; graph?: GraphSourceStatus | undefined; regenSecs?: number | undefined; now?: number | undefined; /** Open the repo's own view; without it the name is only a name. */ onOpen?: (() => void) | undefined }) {
-  const bars: [keyof Max, number, string][] = [
-    ["open_issues", r.open_issues, "open issues"],
+/** One repo: its name, how much is open in it, and what is wrong with the connection, if anything is. */
+export function RackUnit({ repo: r, provides, graph, regenSecs, now, onOpen }: { repo: ConnectedRepo; provides?: RepoFeatures | undefined; graph?: GraphSourceStatus | undefined; regenSecs?: number | undefined; now?: number | undefined; /** Open the repo's own view; without it the name is only a name. */ onOpen?: (() => void) | undefined }) {
+  const pulls = r.open_pulls ?? 0;
+  const counts: [string, number, string][] = [
+    ["open_issues", r.open_issues, r.open_issues === 1 ? "open issue" : "open issues"],
     ["plans", r.plans, r.plans === 1 ? "plan" : "plans"],
+    ["open_pulls", pulls, pulls === 1 ? "open pull request" : "open pull requests"],
     ["sessions", r.sessions, r.sessions === 1 ? "session" : "sessions"],
-    ["open_pulls", r.open_pulls ?? 0, "open PRs"],
   ];
+  const some = counts.filter(([, n]) => n > 0);
   return (
     <div className="rack" data-testid={`repo-${r.repo}`}>
       <div className="rack-head">
@@ -29,19 +24,19 @@ export function RackUnit({ repo: r, max, provides, graph, regenSecs, now, onOpen
         ) : (
           <span className="rack-name">{r.repo}</span>
         )}
-        <span className={r.in_map ? "rack-led on" : "rack-led off"}>in map: {r.in_map ? "yes" : <span className="warn">no</span>}</span>
-        <span className={r.covered ? "rack-led on" : "rack-led off"}>app: {r.covered ? "covered" : <span className="warn">not covered</span>}</span>
       </div>
-      <div className="rack-bars">
-        {bars.map(([key, n, label]) => (
-          <span key={key} className={`rack-bar ${key}`}>
-            <i aria-hidden="true">
-              <b data-share={(n / max[key]).toFixed(2)} style={{ height: `${Math.round((n / max[key]) * 100)}%` }} />
-            </i>
-            <em>{n}</em> {label}
-          </span>
-        ))}
-      </div>
+      {/* Connected is the normal case and says nothing; what is missing is said, with what it costs. */}
+      {!r.in_map && <p className="warn">Not in the map: no part names it.</p>}
+      {!r.covered && <p className="warn">Not covered by the GitHub App: its branches, plans and pull requests cannot be read.</p>}
+      <p className="repo-counts" data-testid={`repo-counts-${r.repo}`}>
+        {some.length === 0
+          ? "Nothing open."
+          : some.map(([key, n, label]) => (
+              <span key={key}>
+                <strong>{n}</strong> {label}
+              </span>
+            ))}
+      </p>
       {r.unattributed > 0 && <span className="badge approval-stale">{r.unattributed} not tied to an issue</span>}
       {graph && <GraphLine name={r.repo} source={graph} regenSecs={regenSecs ?? 900} now={now} />}
       {provides && <Provides repo={r.repo} f={provides} />}
@@ -141,14 +136,10 @@ export function RepoView({ overview, repo, onBack, onOpenIssue, onOpenPull, onPi
   const r = repos.find((x) => x.repo.toLowerCase() === repo.toLowerCase());
   return (
     <section data-testid="repo-view" aria-label={`Repository ${repo}`}>
-      <p>
-        <button type="button" onClick={onBack}>
-          ← all repos
-        </button>
-      </p>
+      <BackLink to="all repos" onBack={onBack} />
       {r ? (
         <>
-          <RackUnit repo={r} max={rackScale(repos)} provides={repoFeatures(overview.map.map, r.repo)} graph={graphOf(overview.graph, r.repo)} regenSecs={overview.graph?.regen_secs} />
+          <RackUnit repo={r} provides={repoFeatures(overview.map.map, r.repo)} graph={graphOf(overview.graph, r.repo)} regenSecs={overview.graph?.regen_secs} />
           {r.in_map ? <RepoWork overview={overview} repo={r.repo} onOpenIssue={onOpenIssue} onOpenPull={onOpenPull} onPin={onPin} /> : <p className="muted">The map names no part in this repo, so Rubato lists nothing of it.</p>}
         </>
       ) : (
@@ -165,15 +156,14 @@ export function RepoView({ overview, repo, onBack, onOpenIssue, onOpenPull, onPi
  * name opens its view. */
 export function ConnectedRepos({ overview, onOpenRepo }: { overview: Overview; onOpenRepo: (repo: string) => void }) {
   const repos = overview.repos ?? [];
-  const max = rackScale(repos);
   const loose = (overview.unpinned_sessions ?? []).filter((s) => s.status !== "ended");
   return (
     <section data-testid="connected-repos">
-      <SharedGraphLines graph={overview.graph} workspace={overview.workspace ?? "default"} />
+      <p className="muted view-purpose">The code behind the map. Open one for its issues and pull requests.</p>
       <ul className="plain racks">
         {repos.map((r) => (
           <li key={r.repo}>
-            <RackUnit repo={r} max={max} onOpen={() => onOpenRepo(r.repo)} />
+            <RackUnit repo={r} onOpen={() => onOpenRepo(r.repo)} />
           </li>
         ))}
         {repos.length === 0 && <li className="muted">The map names no repos.</li>}
@@ -191,6 +181,7 @@ export function ConnectedRepos({ overview, onOpenRepo }: { overview: Overview; o
           </ul>
         </>
       )}
+      <SharedGraphLines graph={overview.graph} workspace={overview.workspace ?? "default"} />
     </section>
   );
 }

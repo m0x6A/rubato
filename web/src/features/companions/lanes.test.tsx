@@ -24,6 +24,11 @@ function show(ov: Overview) {
   render(<Lanes overview={ov} me={me} {...actions} />);
   return actions;
 }
+/** What a queued issue's own menu offers, by the names a screen reader hears. */
+function openEntryMenu(entry: HTMLElement, key: string) {
+  fireEvent.click(within(entry).getByRole("button", { name: `Change ${key} in the queue` }));
+  return within(entry).getByRole("menu");
+}
 const lane = (id: string) => screen.getByTestId(`lane-${id}`);
 function dragOf(ref: IssueRef): DataTransfer {
   const dt = dataTransfer();
@@ -41,9 +46,18 @@ describe("companion lanes (S13)", () => {
     expect(lane(MINE)).toHaveTextContent("my-laptop yours");
     expect(lane(MINE)).toHaveTextContent("connected");
     expect(lane(ALICE)).toHaveTextContent("alice-box alice");
-    // Revoke is offered only on your own.
+    // Revoke is offered only on your own, among its details (issue #390).
+    expect(screen.queryByRole("button", { name: /revoke/i })).toBeNull();
+    expect(within(lane(ALICE)).queryByRole("button", { name: /details/i })).toBeNull();
+    fireEvent.click(within(lane(MINE)).getByRole("button", { name: "Details of my-laptop" }));
     expect(within(lane(MINE)).getByRole("button", { name: "Revoke my-laptop" })).toBeInTheDocument();
     expect(within(lane(ALICE)).queryByRole("button", { name: /revoke/i })).toBeNull();
+  });
+
+  it("a session on an issue with no known title says its key once", () => {
+    const ref = { repo: "m0x6A/rubato", number: 77 };
+    show(overview({ companions: [mine], unpinned_sessions: [session(MINE, { issue: ref })] }));
+    expect(within(lane(MINE)).getByTestId("lane-session").textContent?.split("m0x6A/rubato#77")).toHaveLength(2);
   });
 
   it("a stale session shows unknown", () => {
@@ -101,6 +115,15 @@ describe("companion lanes (S13)", () => {
     expect(shown).toHaveClass("muted");
     expect(shown).toHaveTextContent("30m ago");
     expect(within(rows[1]!).queryByTestId("agent-line")).toBeNull();
+  });
+
+  it("a session is named by its issue's title and opens it; a connected companion shows no freshness bar", () => {
+    const ref = { repo: REPO, number: 48 };
+    const onOpenIssue = vi.fn();
+    render(<Lanes overview={overview({ companions: [mine], issues: [issue(48, "web", { title: "Interactive map", sessions: [session(MINE, { issue: ref })] })] })} me={me} onQueue={vi.fn()} onReorder={vi.fn()} onUnqueue={vi.fn()} onStart={vi.fn()} onRevoke={vi.fn()} onOpenIssue={onOpenIssue} />);
+    fireEvent.click(within(screen.getByTestId("lane-session")).getByRole("button", { name: "Interactive map m0x6A/rubato#48" }));
+    expect(onOpenIssue).toHaveBeenCalledWith(ref);
+    expect(screen.queryByTestId(`fresh-${MINE}`)).toBeNull();
   });
 
   it("sessions without an issue are listed", () => {
@@ -181,7 +204,7 @@ describe("the queue on a lane (S14 to S16)", () => {
     const entry = within(lane(MINE)).getByTestId("queued-48");
     expect(entry).toHaveTextContent("finished on GitHub");
     expect(within(entry).getByRole("button", { name: "Start m0x6A/rubato#48" })).toBeDisabled();
-    expect(within(entry).getByRole("button", { name: "Remove m0x6A/rubato#48 from the queue" })).toBeEnabled();
+    expect(within(openEntryMenu(entry, "m0x6A/rubato#48")).getByRole("menuitem", { name: "Remove m0x6A/rubato#48 from the queue" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("Start is disabled with 'pin first' for an unpinned issue", () => {
@@ -195,8 +218,8 @@ describe("the queue on a lane (S14 to S16)", () => {
     );
     const pinned = within(lane(MINE)).getByTestId("queued-48");
     const unpinned = within(lane(MINE)).getByTestId("queued-902");
-    expect(pinned).toHaveTextContent("m0x6A/rubato#48 Interactive map");
-    expect(unpinned).toHaveTextContent("m0x6A/rubato#902 Backlog: an unpinned issue");
+    expect(pinned).toHaveTextContent(/^Interactive map.*m0x6A\/rubato#48/);
+    expect(unpinned).toHaveTextContent(/^Backlog: an unpinned issue.*m0x6A\/rubato#902/);
     expect(unpinned).toHaveTextContent("pin first");
     const blocked = within(unpinned).getByRole("button", { name: "Start m0x6A/rubato#902" });
     expect(blocked).toBeDisabled();
@@ -205,13 +228,15 @@ describe("the queue on a lane (S14 to S16)", () => {
     fireEvent.click(within(pinned).getByRole("button", { name: "Start m0x6A/rubato#48" }));
     expect(actions.onStart).toHaveBeenCalledWith({ repo: REPO, number: 48 }, MINE);
     // Reorder and remove from the keyboard.
-    expect(within(pinned).getByRole("button", { name: "Move m0x6A/rubato#48 up" })).toBeDisabled();
-    fireEvent.click(within(pinned).getByRole("button", { name: "Move m0x6A/rubato#48 down" }));
+    const menu = within(openEntryMenu(pinned, "m0x6A/rubato#48"));
+    fireEvent.click(menu.getByRole("menuitem", { name: "Move m0x6A/rubato#48 up" }));
+    expect(actions.onReorder).not.toHaveBeenCalled();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Move m0x6A/rubato#48 down" }));
     expect(actions.onReorder).toHaveBeenCalledWith(MINE, [
       { repo: REPO, number: 902 },
       { repo: REPO, number: 48 },
     ]);
-    fireEvent.click(within(unpinned).getByRole("button", { name: "Remove m0x6A/rubato#902 from the queue" }));
+    fireEvent.click(within(openEntryMenu(unpinned, "m0x6A/rubato#902")).getByRole("menuitem", { name: "Remove m0x6A/rubato#902 from the queue" }));
     expect(actions.onUnqueue).toHaveBeenCalledWith({ repo: REPO, number: 902 }, MINE);
   });
 
@@ -244,12 +269,14 @@ describe("the queue on a lane (S14 to S16)", () => {
 });
 
 describe("agent-only clients (ADR 0062)", () => {
-  it("a headless companion is badged with its owner; an interactive one is not", () => {
+  it("a headless companion's details say so, with its owner; an interactive one's do not", () => {
     const BOT = "55555555-5555-5555-5555-555555555555";
     const bot = companion("alice", false, { companion_id: BOT, hostname: "ci-runner", client: "headless" });
     show(overview({ companions: [mine, bot] }));
-    const badge = within(lane(BOT)).getByText("headless");
-    expect(badge).toHaveAttribute("title", expect.stringContaining("owned by alice"));
-    expect(within(lane(MINE)).queryByText("headless")).toBeNull();
+    expect(within(lane(BOT)).queryByText(/headless/i)).toBeNull();
+    fireEvent.click(within(lane(BOT)).getByRole("button", { name: "Details of ci-runner" }));
+    expect(within(lane(BOT)).getByText(/^Headless: an agent-only client owned by alice/)).toBeInTheDocument();
+    fireEvent.click(within(lane(MINE)).getByRole("button", { name: "Details of my-laptop" }));
+    expect(within(lane(MINE)).queryByText(/headless/i)).toBeNull();
   });
 });

@@ -174,15 +174,18 @@ export function NewIssueForm({ overview, target: start, onCreated, onCancel, onN
         {area("What the change does", does, setDoes, "One line per thing it does.")}
         {area("How we'll know it works", know, setKnow, "One line per check; each becomes a checkbox.")}
         {area("What it must not break", mustNotBreak, setMustNotBreak, "One line per thing that must keep working.")}
-        {area("Context (optional)", context, setContext, "Why now, where it came from.", 2)}
-        {area("Open questions (optional)", questions, setQuestions, "One line per question.", 2)}
+        <details className="fold" data-testid="new-issue-more">
+          <summary>Context and open questions (optional)</summary>
+          {area("Context (optional)", context, setContext, "Why now, where it came from.", 2)}
+          {area("Open questions (optional)", questions, setQuestions, "One line per question.", 2)}
+        </details>
         {can && missing.length > 0 && <p className="muted">Still needed: {missing.join(", ")}.</p>}
         {message && (
           <p className="warn" role="status" data-testid="new-issue-message">
             {message}
           </p>
         )}
-        <button type="submit" disabled={!can || missing.length > 0 || busy}>
+        <button type="submit" className="primary" disabled={!can || missing.length > 0 || busy}>
           {busy ? "Creating…" : `Create in ${repo}`}
         </button>
       </form>

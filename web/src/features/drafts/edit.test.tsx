@@ -289,7 +289,9 @@ describe("proposing, withdrawing and discarding the draft (S21 to S23)", () => {
     fireEvent.click(within(other.panel).getByRole("button", { name: "Undo discard" }));
     await waitFor(() => expect(other.onNotice).toHaveBeenCalledWith("The draft is back, with every change and its author."));
     // With an empty draft there is nothing to propose, discard or copy.
-    expect(within(other.panel).getByRole("button", { name: "Propose map change…" })).toBeDisabled();
+    expect(within(other.panel).queryByRole("button", { name: "Propose map change…" })).toBeNull();
+    // The one primary step is the one that can be taken.
+    expect([...other.panel.querySelectorAll(".primary")].map((b) => b.textContent)).toEqual(["Add part…"]);
     expect(within(other.panel).queryByRole("button", { name: "More to do with the draft" })).toBeNull();
   });
 

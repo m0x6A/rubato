@@ -20,3 +20,9 @@ Feature: Findings
     Then the panel says how many findings there are, quietly, and does not list them
     When they follow that link
     Then they see every finding, and Escape returns to the list
+
+  @findings.leads-to-it
+  Scenario: A finding leads to what it is about
+    Given two open plans that touch the same seam
+    When a person opens the findings
+    Then the finding offers to open each of the two issues, and to show the seam on the map

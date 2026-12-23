@@ -47,7 +47,7 @@ describe("the repos, and one repo (issue #357)", () => {
   it("the list shows each repo's standing and opens a repo; its pull requests and issues are not on the list", () => {
     const opened: string[] = [];
     render(<ConnectedRepos overview={ov()} onOpenRepo={(r) => opened.push(r)} />);
-    expect(screen.getByTestId("repo-m0x6A/rubato")).toHaveTextContent("covered");
+    expect(screen.getByTestId("repo-m0x6A/rubato")).toHaveTextContent("2 open issues");
     expect(screen.queryByTestId("pull-list")).toBeNull();
     expect(screen.queryByTestId("repo-issues")).toBeNull();
     expect(screen.queryByTestId("provides-m0x6A/rubato")).toBeNull();

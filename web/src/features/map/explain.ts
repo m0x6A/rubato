@@ -7,6 +7,7 @@
  */
 import type { DecisionRecord, Flow, IssueRef, IssueSummary, MapNode, MapRef, ORow, Overview, Seam, SessionState } from "../../protocol.ts";
 import { isFinished } from "../../shared/finished.ts";
+import { liveMap } from "../../shared/map.ts";
 
 export interface FlowLine {
   flow: Flow;
@@ -92,7 +93,8 @@ export function explain(ov: Overview, ref: MapRef): Explanation | null {
   if (!node) {
     return null;
   }
-  const mine = seams.filter((s) => s.from === node.id || s.to === node.id);
+  // A retired seam or neighbour is offered nowhere (ADR 0077): no way to it, and no gap to fill.
+  const mine = (liveMap(map).seams ?? []).filter((s) => s.from === node.id || s.to === node.id);
   const lines = (pick: (f: Flow) => boolean, other: (f: Flow) => string): FlowLine[] => mine.flatMap((s) => (s.flows ?? []).filter(pick).map((flow) => ({ flow, other: other(flow), seam: s.id })));
   return {
     kind: "node",

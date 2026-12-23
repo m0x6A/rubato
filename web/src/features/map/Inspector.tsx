@@ -1,6 +1,8 @@
 import type { Flow, IssueRef, IssueSummary, MapRef, Overview } from "../../protocol.ts";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
+import { IssueLink } from "../../shared/IssueLink.tsx";
 import { type FlowLine, type Touching, explain } from "./explain.ts";
+import { buildGraph, partWarnings, seamWarnings } from "./graph.ts";
 import { SeamTrafficRows } from "./traffic.tsx";
 
 interface Props {
@@ -11,6 +13,23 @@ interface Props {
   onSelectIssue: (issue: IssueRef) => void;
   /** "New issue here…": start an issue on the selected part or seam (ADR 0025). */
   onNewIssue?: ((target: MapRef) => void) | undefined;
+}
+
+/** What the ⚠ on the card or the chip counts, in words: the first thing to read when there is any (issue #390). */
+function NeedsALook({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) {
+    return null;
+  }
+  return (
+    <div className="needs-a-look" data-testid="inspector-warnings">
+      <h3>Needs a look</h3>
+      <ul className="plain">
+        {warnings.map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** What nobody has written down yet is said, not left blank: a gap in the shared picture. */
@@ -55,7 +74,7 @@ function SeamFlows({ flows, onSelect }: { flows: Flow[]; onSelect: Props["onSele
 function TouchingNow({ touching, onSelectIssue }: { touching: Touching; onSelectIssue: Props["onSelectIssue"] }) {
   const { issues, plans, sessions, decisions } = touching;
   if (issues.length + plans.length + sessions.length + decisions.length === 0) {
-    return <p className="muted">No issue is pinned here and no open plan names it.</p>;
+    return <p className="muted">Nothing: no issue is pinned here and no open plan names it.</p>;
   }
   return (
     <>
@@ -63,10 +82,11 @@ function TouchingNow({ touching, onSelectIssue }: { touching: Touching; onSelect
         <ul className="plain">
           {issues.map((i) => (
             <li key={issueKey(i.issue)}>
-              <button type="button" className="link" onClick={() => onSelectIssue(i.issue)}>
-                {issueKey(i.issue)}
-              </button>{" "}
-              {i.title} <span className={`badge ${i.progress.state}`}>{STATE_LABEL[i.progress.state]}</span>
+              <IssueLink issue={i.issue} title={i.title} onOpen={() => onSelectIssue(i.issue)} />
+              <span className="issue-meta">
+                {i.title && <span aria-hidden="true">{issueKey(i.issue)}</span>}
+                <span className={`state-word ${i.progress.state}`}>{STATE_LABEL[i.progress.state]}</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -136,6 +156,10 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
       </section>
     );
   }
+  const graph = buildGraph(overview);
+  const onNode = graph.nodes.find((g) => g.id === selection.id);
+  const onSeam = graph.edges.find((g) => g.id === selection.id);
+  const warnings = selection.kind === "node" ? (onNode ? partWarnings(onNode) : []) : onSeam ? seamWarnings(onSeam) : [];
   const close = (
     <>
       {onNewIssue && (
@@ -172,6 +196,7 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
           <dt>Guard</dt>
           <dd className={s.guard ? undefined : "gap"}>{s.guard ?? `no guard ${NOT_DESCRIBED.replace("not ", "")}`}</dd>
         </dl>
+        <NeedsALook warnings={warnings} />
         <h3>Touching it now</h3>
         <TouchingNow touching={x.touching} onSelectIssue={onSelectIssue} />
         {x.flows.length ? (
@@ -218,6 +243,7 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
           </a>
         </p>
       )}
+      <NeedsALook warnings={warnings} />
       <h3>Touching it now</h3>
       <TouchingNow touching={x.touching} onSelectIssue={onSelectIssue} />
       <h3>Depends on</h3>

@@ -429,7 +429,12 @@ describe("stop your own session (ADR 0062)", () => {
     render(<SessionChat session={session()} me={owner} />);
     fireEvent.click(await screen.findByRole("button", { name: "Stop this session" }));
     expect(stops(fetch)).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Really stop this session" }));
+    // The way out has the focus, and taking it stops nothing (the shared ask, issue #390).
+    expect(screen.getByRole("button", { name: "Keep it running" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it running" }));
+    expect(stops(fetch)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Stop this session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop the session" }));
     await waitFor(() => expect(stops(fetch)).toHaveLength(1));
     expect(await screen.findByText(/Stop sent/)).toBeInTheDocument();
   });
@@ -444,7 +449,7 @@ describe("stop your own session (ADR 0062)", () => {
     serve(launch(), () => json({ reason: "companion_offline" }, 409));
     render(<SessionChat session={session()} me={owner} />);
     fireEvent.click(await screen.findByRole("button", { name: "Stop this session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Really stop this session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop the session" }));
     expect(await screen.findByText(/Not stopped: The companion is not connected.*\(companion_offline\)/)).toBeInTheDocument();
   });
 

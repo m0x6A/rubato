@@ -93,7 +93,9 @@ test("the panel widens, fills the window and comes back, and the browser remembe
     await button.focus();
     await page.keyboard.press("Enter");
   }
-  expect(sizes.normal!.panel).toBe(400);
+  // 28 % of the window, never under 400 px nor over 480.
+  expect(sizes.normal!.panel).toBeGreaterThanOrEqual(400);
+  expect(sizes.normal!.panel).toBeLessThanOrEqual(480);
   expect(sizes.wide!.panel).toBeGreaterThan(600);
   expect(sizes.wide!.map).toBeGreaterThan(400);
   expect(sizes.full!.panel).toBeGreaterThanOrEqual(1440 * 0.9);

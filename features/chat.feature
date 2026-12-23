@@ -17,6 +17,6 @@ Feature: Talking to your own session
   @chat.stop-own-session
   Scenario: The owner stops their own session
     Given a person's launched session that is working
-    When they press Stop
+    When they press Stop and confirm it
     Then the companion stops the session
     And nobody else can stop it

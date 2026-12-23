@@ -98,6 +98,15 @@ Feature: The system map
     When a person reads the flat map
     Then both chips can be read, neither on top of the other
 
+  @map.one-warning-mark
+  Scenario: A part or a seam shows one mark for what needs a person, and the inspector says what it is
+    Given a seam that two open plans touch
+    When a person reads the map
+    Then the seam's chip has one ⚠ with a count, and no other count
+    And a part says its kind, how many sessions work on it, and one ⚠ with a count when something there needs a person
+    When they select the seam
+    Then the inspector says first, in words, what the ⚠ counts
+
   @map.edit-hint
   Scenario: Edit mode says how to edit the map
     When a person turns on Edit map
@@ -111,6 +120,8 @@ Feature: The system map
     Then each step lights the arrow and the two parts it crosses
     And they can step forward and back
     And nothing covers the step on the canvas
+    And only that step's arrow says what it carries
+    And the whole map stays inside the canvas when the player opens above it
 
   @map.traffic-first
   Scenario: A fresh traffic report is the first thing the map shows
@@ -146,7 +157,7 @@ Feature: The system map
     When a person picks the Traffic lens
     Then the unknown services show as ghosts in their own band
     And the declared parts stay where they were
-    And a line above the map says how many things there are to settle, and leads to the map-versus-territory view, which lists each
+    And a line above the map says in how many things the two differ, and leads to the map-versus-territory view, which lists each
 
   @map.empty-report-says-so
   Scenario: A traffic report with nothing in it is not read as the map matching

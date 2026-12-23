@@ -1,6 +1,8 @@
+import { BackLink } from "../../shared/BackLink.tsx";
 import { useCallback, useEffect, useState } from "react";
 import type { AdminInstallation, AdminTenant, PurgeReport } from "../../protocol.ts";
 import { failureText } from "../../shared/api.ts";
+import { Confirm } from "../../shared/Confirm.tsx";
 import { refusalOf } from "../tenants/index.ts";
 import { adminApi, words } from "./api.ts";
 
@@ -36,8 +38,8 @@ export function AdminView({ onClose, onNotice }: Props) {
   /** Which tenant each unattached installation would be attached to. */
   const [target, setTarget] = useState<Record<number, string>>({});
   const [newAdmin, setNewAdmin] = useState<Record<string, string>>({});
-  /** A purge that was counted and waits for the second press. */
-  const [purge, setPurge] = useState<PurgeReport | null>(null);
+  /** What a purge of each installation would delete, as last counted: read before it is asked about. */
+  const [counted, setCounted] = useState<Record<number, PurgeReport>>({});
 
   const load = useCallback(() => {
     adminApi
@@ -79,15 +81,32 @@ export function AdminView({ onClose, onNotice }: Props) {
   };
 
   const rowsOf = (r: PurgeReport) => Object.values(r.rows).reduce<number>((a, b) => a + (b ?? 0), 0);
+  const purgeText = (r: PurgeReport) =>
+    `Purging deletes ${rowsOf(r)} ${rowsOf(r) === 1 ? "row" : "rows"} of ${r.repos.length} ${r.repos.length === 1 ? "repository" : "repositories"} in tenant ${r.tenant}${
+      Object.keys(r.rows).length > 0 ? `: ${Object.entries(r.rows).map(([t, n]) => `${t} ${n}`).join(", ")}` : ""
+    }. This cannot be undone.`;
+  /** Counts without deleting. False when it could not: nothing is asked without the numbers. */
+  const count = async (id: number): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const report = await adminApi.purge(id, false);
+      setCounted((c) => ({ ...c, [id]: report }));
+      setError(null);
+      return true;
+    } catch (e) {
+      setError(textOf(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <section className="inspector settings" data-testid="operator" aria-label="Operator">
-      <div className="settings-actions">
+      <BackLink to="Back" onBack={onClose} />
+      <header>
         <h2>Operator</h2>
-        <button type="button" onClick={onClose}>
-          ← Back
-        </button>
-      </div>
+      </header>
       <p className="muted">Tenants, the GitHub App's installations and who administers each tenant. A tenant's data is its members' to see, not the operator's.</p>
       {error && (
         <p className="settings-error" role="alert">
@@ -197,51 +216,27 @@ export function AdminView({ onClose, onNotice }: Props) {
                   Detach
                 </button>
               )}
-              {i.state === "detached" &&
-                (purge?.installation_id === i.installation_id ? (
-                  <span className="settings-delete" data-testid="purge-confirm">
-                    <span>
-                      Purging deletes {rowsOf(purge)} {rowsOf(purge) === 1 ? "row" : "rows"} of {purge.repos.length} {purge.repos.length === 1 ? "repository" : "repositories"} in tenant {purge.tenant}
-                      {Object.keys(purge.rows).length > 0 ? `: ${Object.entries(purge.rows).map(([t, n]) => `${t} ${n}`).join(", ")}` : ""}. This cannot be undone.
+              {i.state === "detached" && (
+                <Confirm
+                  ask="Purge…"
+                  confirm="Delete these rows"
+                  keep="Keep them"
+                  disabled={busy}
+                  before={() => count(i.installation_id)}
+                  onConfirm={() =>
+                    void run(async () => {
+                      const done = await adminApi.purge(i.installation_id, true);
+                      return `Purged ${rowsOf(done)} rows of ${i.account_login || i.installation_id}`;
+                    })
+                  }
+                  explain={counted[i.installation_id] && <span>{purgeText(counted[i.installation_id] as PurgeReport)}</span>}
+                  wrap={(question) => (
+                    <span className="settings-delete" data-testid="purge-confirm">
+                      {question}
                     </span>
-                    <span className="settings-actions">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            const done = await adminApi.purge(i.installation_id, true);
-                            setPurge(null);
-                            return `Purged ${rowsOf(done)} rows of ${i.account_login || i.installation_id}`;
-                          })
-                        }
-                      >
-                        Delete these rows
-                      </button>
-                      <button type="button" onClick={() => setPurge(null)}>
-                        Keep them
-                      </button>
-                    </span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setBusy(true);
-                      adminApi
-                        .purge(i.installation_id, false)
-                        .then((r) => {
-                          setPurge(r);
-                          setError(null);
-                        })
-                        .catch((e: unknown) => setError(textOf(e)))
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    Purge…
-                  </button>
-                ))}
+                  )}
+                />
+              )}
             </li>
           ))}
         </ul>

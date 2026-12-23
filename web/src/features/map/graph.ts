@@ -6,6 +6,7 @@ import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
 import type { Finding, Flow, IssueRef, IssueSummary, MapNode, ObservedTraffic, Overview, PartStatus, ProgressState, Scenario, Seam, SeamTraffic, SessionState, SessionStatus, UndeclaredEdge } from "../../protocol.ts";
 import { openIssues } from "../../shared/finished.ts";
 import { issueKey } from "../../shared/format.ts";
+import { findingText, windowText } from "../findings/index.ts";
 import { liveMap } from "../../shared/map.ts";
 
 export type Paint = PartStatus | null;
@@ -204,10 +205,6 @@ export function sessionCounts(sessions: SessionState[]): Partial<Record<SessionS
   return countBy(sessions, (s) => s.status);
 }
 
-export function issueCounts(issues: IssueSummary[]): Partial<Record<ProgressState, number>> {
-  return countBy(issues, (i) => i.progress.state);
-}
-
 /** How many of a part's issues have a plan approved as it is now, and how many an approval of
  * an earlier version (ADR 0027). */
 export function approvalCounts(issues: IssueSummary[]): { approved: number; stale: number } {
@@ -215,6 +212,27 @@ export function approvalCounts(issues: IssueSummary[]): { approved: number; stal
     approved: issues.filter((i) => i.approval?.version === "current").length,
     stale: issues.filter((i) => i.approval?.version === "earlier").length,
   };
+}
+
+/** What on a part calls for a person, in words: the card shows how many, the inspector says which (issue #390). */
+export function partWarnings(n: GraphNode): string[] {
+  const staleFound = n.findings.filter((f) => f.kind === "approval_stale").length;
+  const stale = approvalCounts(n.issues).stale - staleFound;
+  return [
+    ...n.issues.filter((i) => i.progress.state === "blocked").map((i) => `${issueKey(i.issue)} is blocked${i.progress.reason ? `: ${i.progress.reason}` : ""}`),
+    ...n.findings.map(findingText),
+    ...(stale > 0 ? [`${stale} approval${stale === 1 ? "" : "s"} stale: the plan changed after it was approved`] : []),
+  ];
+}
+
+/** The same for a seam. */
+export function seamWarnings(e: GraphEdge): string[] {
+  return [
+    ...(e.collision ? [`two open plans touch this seam: ${e.openPlans.map(issueKey).join(", ")}`] : []),
+    ...e.issues.filter((i) => i.progress.state === "blocked").map((i) => `${issueKey(i.issue)} is blocked${i.progress.reason ? `: ${i.progress.reason}` : ""}`),
+    ...e.findings.map(findingText),
+    ...(e.quietFor !== undefined ? [`no calls observed on this seam in the last ${windowText(e.quietFor)}, though both its parts show traffic`] : []),
+  ];
 }
 
 export const NODE_WIDTH = 220;
@@ -237,7 +255,8 @@ export async function layout(graph: Graph): Promise<Map<string, { x: number; y: 
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": "RIGHT",
-      "elk.spacing.nodeNode": "40",
+      // Air between parts: the canvas has height to spare, and the chips of crossing seams need it.
+      "elk.spacing.nodeNode": "64",
       // Room between layers for a seam's chip (its id, plus plan and issue counts).
       "elk.layered.spacing.nodeNodeBetweenLayers": "200",
       "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",

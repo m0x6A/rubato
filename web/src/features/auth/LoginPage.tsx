@@ -6,7 +6,7 @@ export function LoginPage() {
     <main className="login">
       <h1>Rubato</h1>
       <p>Each developer orchestrates their own agents. Rubato keeps the whole picture.</p>
-      <a className="button" href="/auth/github/login" onClick={keepRouteForLogin}>
+      <a className="button primary" href="/auth/github/login" onClick={keepRouteForLogin}>
         Log in with GitHub
       </a>
     </main>

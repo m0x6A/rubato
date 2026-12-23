@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Confirm } from "./Confirm.tsx";
 import { Menu } from "./Menu.tsx";
@@ -93,6 +93,17 @@ describe("ask once, inline (issue #357)", () => {
     fireEvent.click(screen.getByTestId("yes"));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("question")).toBeNull();
+  });
+
+  it("reads first what the question has to say, and asks nothing when that fails", async () => {
+    const before = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<Confirm ask="Purge…" confirm="Delete" keep="Keep" before={before} onConfirm={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Purge…" }));
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Purge…" }));
+    expect(await screen.findByRole("button", { name: "Keep" })).toHaveFocus();
+    expect(before).toHaveBeenCalledTimes(2);
   });
 
   it("Keep and Escape leave things as they are, and focus returns to the button", () => {

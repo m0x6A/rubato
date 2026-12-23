@@ -20,6 +20,7 @@ import { MembersView } from "./features/tenants/index.ts";
 import { AdminView } from "./features/admin/index.ts";
 import type { DiscrepancyKey, IssueRef, MapLayout, MapRef, Me, Overview, PinRequest } from "./protocol.ts";
 import { ApiError, failureText, onNeedsLogin, resetNeedsLogin } from "./shared/api.ts";
+import { BackLink } from "./shared/BackLink.tsx";
 import { hasIssueDrag } from "./shared/dnd.ts";
 import { openIssues } from "./shared/finished.ts";
 import { issueKey, relative } from "./shared/format.ts";
@@ -78,8 +79,12 @@ function selectOnly(sel: MapRef | null): void {
 
 /** A tab's count, quiet next to its name; the button's aria-label says what it counts. */
 function TabCount({ n, live = false }: { n: number; live?: boolean }) {
+  // Nothing to count calls for nothing: only the button's name still says zero.
+  if (n === 0) {
+    return null;
+  }
   return (
-    <span className={live && n > 0 ? "tab-count live" : "tab-count"} aria-hidden="true">
+    <span className={live ? "tab-count live" : "tab-count"} aria-hidden="true">
       {n}
     </span>
   );
@@ -665,22 +670,14 @@ export function App() {
               />
             ) : route.view === "pull" && overview && !operatorOnly ? (
               <section data-testid="pull-page" aria-label={`Pull request ${route.repo}#${route.number}`}>
-                <p>
-                  <button type="button" onClick={() => go(route.from ? { view: "status" } : { view: "repo", repo: route.repo })}>
-                    ← {route.from ? "status" : route.repo}
-                  </button>
-                </p>
+                <BackLink to={route.from ? "status" : route.repo} onBack={() => go(route.from ? { view: "status" } : { view: "repo", repo: route.repo })} />
                 <PullView repo={route.repo} number={route.number} refreshKey={overview.generated_at} onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: route.from })} />
               </section>
             ) : route.view === "issue" && overview && !operatorOnly ? (
               // An issue's pull request (issue #382). One with none is sent to its overview, below.
               selected?.pull_request && (
                 <section data-testid="pull-page" aria-label={`Pull request ${selected.pull_request.repo}#${selected.pull_request.number}`}>
-                  <p>
-                    <button type="button" onClick={() => go({ view: "issue", issue: selected.issue, section: "overview", from: route.from })}>
-                      ← {issueKey(selected.issue)}
-                    </button>
-                  </p>
+                  <BackLink to={issueKey(selected.issue)} onBack={() => go({ view: "issue", issue: selected.issue, section: "overview", from: route.from })} />
                   <PullView repo={selected.pull_request.repo} number={selected.pull_request.number} refreshKey={overview.generated_at} />
                 </section>
               )
@@ -750,18 +747,14 @@ export function App() {
           <div className="view" data-view={route.view}>
           {overview && route.view === "territory" && (
             <section className="territory-view" aria-label="Map versus territory" data-testid="territory">
-              <p>
-                <button type="button" onClick={goUp}>
-                  ← all issues
-                </button>
-              </p>
+              <BackLink to="all issues" onBack={goUp} />
               {overview.traffic?.state === "fresh" ? (
                 <>
+                  <Discrepancies overview={overview} onTake={onTake} onDismiss={(k) => void onDismiss(k)} onUndo={(id) => void onUndismiss(id)} busy={trafficBusy} canWrite={me !== null} />
                   <details className="fold" data-testid="territory-numbers">
                     <summary>The report&apos;s numbers</summary>
                     <TrafficVitals traffic={overview.traffic} quietSeams={trafficVitals(overview.traffic, graph?.edges.filter((e) => e.quietFor !== undefined).length ?? 0).quietSeams} seams={graph?.edges.length ?? 0} />
                   </details>
-                  <Discrepancies overview={overview} onTake={onTake} onDismiss={(k) => void onDismiss(k)} onUndo={(id) => void onUndismiss(id)} busy={trafficBusy} canWrite={me !== null} />
                 </>
               ) : (
                 <>
@@ -776,13 +769,16 @@ export function App() {
           )}
           {overview && route.view === "findings" && (
             <section className="findings-view" aria-label="Findings">
-              <p>
-                <button type="button" onClick={goUp}>
-                  ← all issues
-                </button>
-              </p>
+              <BackLink to="all issues" onBack={goUp} />
               <h2>What the map and the plans disagree about</h2>
-              {overview.findings.length > 0 ? <Findings findings={overview.findings} /> : <p className="muted">Nothing: the map, the plans and what is observed agree.</p>}
+              {overview.findings.length > 0 ? (
+                <Findings
+                  findings={overview.findings}
+                  onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
+                  canOpen={(r) => overview.issues.some((i) => issueKey(i.issue) === issueKey(r))}
+                  onShow={onSelectOnMap}
+                />
+              ) : <p className="muted">Nothing: the map, the plans and what is observed agree.</p>}
             </section>
           )}
           {overview && missing && (
@@ -842,7 +838,7 @@ export function App() {
               onSection={(section) => go({ view: "issue", issue: selected.issue, section, from: route.from })}
               // The back button says where it goes: the list, or the board the plan was opened from
               // (Escape goes up, to the part's inspector when one is selected).
-              backLabel={route.from === "status" ? "← status" : route.from ? "← all plans" : "← all issues"}
+              backLabel={route.from === "status" ? "status" : route.from ? "all plans" : "all issues"}
               onClose={() => go(route.from === "status" ? { view: "status" } : route.from ? { view: "plans", list: route.from } : { view: "issues", list: "open" })}
               onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
               planOnMap={selected.plan ? <PlanInspector issue={selected} onSelect={onSelectOnMap} showDecisions={false} /> : null}
@@ -889,6 +885,7 @@ export function App() {
               onReorder={onReorder}
               onUnqueue={onUnqueue}
               onStart={onStart}
+              onOpenIssue={(issue) => go({ view: "issue", issue, section: "overview", from: null })}
             />
           )}
           </div>
@@ -896,7 +893,7 @@ export function App() {
           {overview && overview.findings.length > 0 && route.view !== "findings" && (
             <p className="findings-link">
               <a href="#/findings" data-testid="findings-link" onClick={(e) => { e.preventDefault(); go({ view: "findings" }); }}>
-                {overview.findings.length} finding{overview.findings.length === 1 ? "" : "s"}
+                {overview.findings.length} finding{overview.findings.length === 1 ? "" : "s"}: where the map and the work disagree
               </a>
             </p>
           )}

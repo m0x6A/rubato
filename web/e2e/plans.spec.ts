@@ -29,7 +29,7 @@ test("plans from voice-note issues show where they fit", { tag: ["@plans.found-b
   await expect(where.getByTestId("data-models")).toContainText("crosses companion-server");
   await expect(where.getByTestId("accept-why")).toContainText("cannot comment as you");
   // Not pinned, it still shows on the parts its plan names.
-  await expect(page.getByTestId("node-rubato-companion")).toContainText("plans name it");
+  await expect(page.getByTestId("node-rubato-companion")).toContainText(/\d+ plans? names? it/);
 });
 
 // Issue #265: the plans are a board. Its columns sit side by side once the panel is wide, a row
@@ -91,7 +91,8 @@ test("connected repos list the map's repo", { tag: "@repos.lists-map-repo" }, as
   await page.getByTestId("tab-repos").click();
   const row = page.getByTestId("repo-m0x6A/rubato");
   await expect(row).toBeVisible();
-  await expect(row).toContainText("yes");
+  await expect(row).toContainText(/\d+ open issues?/);
+  await expect(row).not.toContainText("Not in the map");
 });
 
 // Issue #333 (ADR 0084): the e2e server runs with RUBATO_CONTEXT_GRAPH=1 and builds the graph of

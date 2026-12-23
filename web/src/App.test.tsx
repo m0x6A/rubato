@@ -333,7 +333,7 @@ describe("pinning from the shell (S3, N16)", () => {
     await pinFromTheMenu(/^rubato-server\b/);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("m0x6A/rubato#902 pinned to rubato-server"));
     // The row left "Not pinned", taking the menu's button with it; focus must not fall to the body.
-    const heading = await screen.findByRole("heading", { name: "m0x6A/rubato#902" });
+    const heading = await screen.findByRole("heading", { name: "Backlog: an unpinned issue" });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(document.activeElement).not.toBe(document.body);
     expect(screen.queryByTestId("backlog-row-902")).toBeNull();

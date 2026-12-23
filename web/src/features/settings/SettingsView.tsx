@@ -1,3 +1,4 @@
+import { BackLink } from "../../shared/BackLink.tsx";
 import { useCallback, useEffect, useState } from "react";
 import type { ObservedTraffic, Overview, SecretUpdate, SourceField, SourceFields, WorkspaceSettings, WorkspaceSettingsUpdate } from "../../protocol.ts";
 import { relative } from "../../shared/format.ts";
@@ -227,12 +228,10 @@ export function SettingsView({ overview, onClose, onChanged, onNotice }: Props) 
 
   return (
     <section className="inspector settings" data-testid="settings" aria-label="Configure workspace">
+      <BackLink to="Back" onBack={onClose} />
       <header>
         <h2>Configure workspace</h2>
         <span className="kind mono">{workspace}</span>
-        <button type="button" onClick={onClose}>
-          ← Back
-        </button>
       </header>
       <form onSubmit={(e) => void submit(e)} aria-label="Workspace settings">
         <label>

@@ -96,27 +96,23 @@ export function Backlog({ backlog, map, onPin, lanes = [], queue = [], onQueue, 
         <p className="muted">The map names no repository, so there are no open issues to list. Give a part a repo in the system map.</p>
       ) : (
         <>
-          {all.length > 0 && <p className="muted">Drag an issue onto a part or a seam, or use Pin to…</p>}
+          {all.length > 0 && <p className="muted">Nobody has said where these belong. Drag one onto the map, or use Pin to…</p>}
           {all.length > 0 && <input type="search" aria-label="Filter not-pinned issues" placeholder="Filter by key, title or label" value={filter} onChange={(e) => setFilter(e.target.value)} />}
           <ul className="plain">
             {shown.map((i) => (
               <li key={issueKey(i.issue)} className="issue-row backlog-row" data-testid={`backlog-row-${i.issue.number}`} draggable onDragStart={(e) => setIssueDrag(e, i.issue)} title="Drag onto a part or a seam of the map to pin">
                 <span className="issue-main">
-                  {/* Not draggable on its own: a drag that starts on the link drags the row, not a URL. */}
-                  <a href={i.url} target="_blank" rel="noreferrer" draggable={false} title="Open on GitHub">
-                    {issueKey(i.issue)}
-                    <span aria-hidden="true"> ↗</span>
-                  </a>{" "}
-                  <span>{i.title}</span>
-                  {(i.labels ?? []).length > 0 && (
-                    <span className="labels">
-                      {(i.labels ?? []).map((l) => (
-                        <span key={l} className="badge">
-                          {l}
-                        </span>
-                      ))}
-                    </span>
-                  )}
+                  <span className="issue-link">{i.title}</span>
+                  <span className="issue-meta">
+                    {/* Not draggable on its own: a drag that starts on the link drags the row, not a URL. */}
+                    <a href={i.url} target="_blank" rel="noreferrer" draggable={false} title="Open on GitHub">
+                      {issueKey(i.issue)}
+                      <span aria-hidden="true"> ↗</span>
+                    </a>
+                    {(i.labels ?? []).map((l) => (
+                      <span key={l}>{l}</span>
+                    ))}
+                  </span>
                   <Suggestion issue={i} onPin={onPin} />
                 </span>
                 <span className="row-end">
@@ -127,7 +123,7 @@ export function Backlog({ backlog, map, onPin, lanes = [], queue = [], onQueue, 
                     issue={i.issue}
                     closed={false}
                     pinned={false}
-                    button="Close"
+                    button="⋯"
                     remove={false}
                     onChanged={(r) => {
                       setClosedHere((s) => new Set(s).add(issueKey(i.issue)));

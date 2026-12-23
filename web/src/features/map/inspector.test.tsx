@@ -46,7 +46,7 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     expect(within(box).getByRole("heading", { name: "Depends on" }).nextElementSibling).toHaveTextContent("github over server-github");
     expect(within(box).getByRole("heading", { name: "Depended on by" }).nextElementSibling).toHaveTextContent("web over web-server");
     // What touches it now.
-    expect(box).toHaveTextContent("m0x6A/rubato#48 Interactive map Designed");
+    expect(box).toHaveTextContent(/Interactive map.*m0x6A\/rubato#48.*Designed/);
     expect(box).toHaveTextContent("m0x6A/rubato#48 (affected): adds the layout slice");
     expect(within(box).getByRole("link", { name: "Positions live on the server" })).toHaveAttribute("href", "https://example.invalid/9");
     expect(box).toHaveTextContent(/m0x6A, .*ago/);
@@ -81,8 +81,31 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     expect(flows.querySelectorAll("li")).toHaveLength(4);
     expect(flows).toHaveTextContent("control WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room: rubato-server → web");
     expect(box).toHaveTextContent("m0x6A/rubato#48: rubato.layout.writes on panel Layout writes, wakes rubato-server");
-    expect(box).toHaveTextContent("m0x6A/rubato#51 Pin by drag Planned");
+    expect(box).toHaveTextContent(/Pin by drag.*m0x6A\/rubato#51.*Planned/);
     expect(within(box).getByRole("heading", { name: "Open plans" }).nextElementSibling).toHaveTextContent("m0x6A/rubato#48");
+  });
+
+  it("what the card's ⚠ counts is said in words, first; a part with nothing wrong has no such part", () => {
+    const blocked = issue(48, "rubato-server", { progress: { issue: ref, state: "blocked", reason: "a question is open", last_seen: new Date().toISOString() } });
+    const { box } = show({ kind: "node", id: "rubato-server" }, overview({ issues: [blocked] }));
+    expect(within(box).getByTestId("inspector-warnings")).toHaveTextContent("m0x6A/rubato#48 is blocked: a question is open");
+    cleanup();
+    show({ kind: "node", id: "web" }, overview({ issues: [blocked] }));
+    expect(screen.queryByTestId("inspector-warnings")).toBeNull();
+  });
+
+  it("a retired seam and its neighbour are left out (ADR 0077)", () => {
+    const ov = overview();
+    ov.map.map = {
+      version: 1,
+      name: "retired",
+      nodes: [
+        { id: "a", kind: "context", description: "A" },
+        { id: "old", kind: "external", retired: "ADR 0070" },
+      ],
+      seams: [{ id: "a-old", from: "a", to: "old", owner: "a", retired: "ADR 0070" }],
+    };
+    expect(show({ kind: "node", id: "a" }, ov).box).not.toHaveTextContent("old");
   });
 
   it("a missing description or flow says not described yet", () => {
@@ -99,7 +122,7 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     const part = show({ kind: "node", id: "a" }, bare);
     expect(part.box).toHaveTextContent("What this part is for is not described yet.");
     expect(part.box).toHaveTextContent("What crosses a-b is not described yet.");
-    expect(part.box).toHaveTextContent("No issue is pinned here and no open plan names it.");
+    expect(part.box).toHaveTextContent("Nothing: no issue is pinned here and no open plan names it.");
     expect(within(part.box).queryByRole("link")).toBeNull();
     cleanup();
     const seam = show({ kind: "seam", id: "a-b" }, bare);

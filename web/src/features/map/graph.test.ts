@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { issue, overview, realMap } from "../../../test/fixtures.ts";
 import { parseIssueKey } from "../../shared/format.ts";
 import { findingText } from "../findings/index.ts";
-import { buildGraph, issueCounts, layout, layoutByRepo, sessionCounts } from "./graph.ts";
+import { buildGraph, layout, layoutByRepo, sessionCounts } from "./graph.ts";
 
 describe("buildGraph from docs/design/rubato-map.yml", () => {
   it("has every live node and seam of the real map, and no retired one (ADR 0077)", () => {
@@ -77,7 +77,6 @@ describe("buildGraph from docs/design/rubato-map.yml", () => {
   });
 
   it("counts and parses", () => {
-    expect(issueCounts([issue(1, "web"), issue(2, "web")])).toEqual({ planned: 2 });
     expect(sessionCounts([])).toEqual({});
     expect(parseIssueKey("m0x6A/rubato#7")).toEqual({ repo: "m0x6A/rubato", number: 7 });
     expect(parseIssueKey("nope")).toBeNull();

@@ -51,13 +51,12 @@ export function PullView({ repo, number, refreshKey, onOpenIssue }: { repo: stri
   const files = d.files;
   return (
     <section className="pull-view" data-testid="pull-view">
-      <h3>
-        <a href={d.url} target="_blank" rel="noreferrer">
-          #{d.number}
-        </a>{" "}
-        {d.title}
-      </h3>
+      <h3>{d.title}</h3>
       <p className="muted">
+        <a href={d.url} target="_blank" rel="noreferrer" title="Open on GitHub">
+          #{d.number}
+          <span aria-hidden="true"> ↗</span>
+        </a>{" "}
         <span className={d.state === "merged" ? "badge done" : d.state === "open" ? "badge in" : "badge ended"}>{d.state}</span> {d.draft && <span className="badge draft-badge">draft</span>} {d.author} · <code>{d.branch}</code> → <code>{d.base}</code>
         {d.merged_at ? ` · merged ${relative(d.merged_at)}` : ""}
       </p>

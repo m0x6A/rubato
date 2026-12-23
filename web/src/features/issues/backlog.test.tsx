@@ -172,6 +172,6 @@ describe("the row menu (S3, N16)", () => {
 
   it("says how to pin under the heading", () => {
     renderBacklog({ issues: [openIssue(902, "Backlog: an unpinned issue")], repos: [{ repo: REPO, listed_at: minutesAgo(1) }] });
-    expect(screen.getByText("Drag an issue onto a part or a seam, or use Pin to…")).toBeInTheDocument();
+    expect(screen.getByText("Nobody has said where these belong. Drag one onto the map, or use Pin to…")).toBeInTheDocument();
   });
 });

@@ -74,14 +74,3 @@ export function arrowsFor(seam: SeamLike, lens: Lens): Arrow[] {
     moving: lens === "plan",
   }));
 }
-
-/** How many flows of each kind the map declares: what the legend and the lens buttons say. */
-export function flowCounts(seams: readonly SeamLike[]): Record<FlowKind, number> {
-  const out: Record<FlowKind, number> = { data: 0, control: 0 };
-  for (const s of seams) {
-    for (const f of s.flows ?? []) {
-      out[f.kind] += 1;
-    }
-  }
-  return out;
-}

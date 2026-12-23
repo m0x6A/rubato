@@ -1,5 +1,6 @@
 import type { IssueRef, OpenPull, Overview } from "../../protocol.ts";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
+import { IssueLink } from "../../shared/IssueLink.tsx";
 import { runLine } from "./line.ts";
 import { type Mark, markOf, pullKey, statusRows } from "./rows.ts";
 import { type RunsState, useRuns } from "./useRuns.ts";
@@ -74,6 +75,7 @@ export function StatusView({ overview, onOpenIssue, onOpenPull }: Props) {
   return (
     <section data-testid="status-view" aria-label="Status">
       <h2>Status</h2>
+      <p className="muted page-purpose">Open pull requests and where their checks are, failed first.</p>
       {rows.length === 0 ? (
         <p className="muted">No open pull requests.</p>
       ) : (
@@ -96,11 +98,11 @@ export function StatusView({ overview, onOpenIssue, onOpenPull }: Props) {
                       <th scope="rowgroup" rowSpan={row.pulls.length} className="status-issue">
                         {row.issue ? (
                           <>
-                            <button type="button" className="link" onClick={() => row.issue && onOpenIssue(row.issue.issue)}>
-                              {issueKey(row.issue.issue)}
-                            </button>{" "}
-                            <span className={`badge ${row.issue.progress.state}`}>{STATE_LABEL[row.issue.progress.state]}</span>
-                            <span className="status-title muted">{row.issue.title ?? ""}</span>
+                            <IssueLink issue={row.issue.issue} title={row.issue.title} onOpen={() => row.issue && onOpenIssue(row.issue.issue)} />
+                            <span className="issue-meta">
+                              {row.issue.title && <span aria-hidden="true">{issueKey(row.issue.issue)}</span>}
+                              <span className={`state-word ${row.issue.progress.state}`}>{STATE_LABEL[row.issue.progress.state]}</span>
+                            </span>
                           </>
                         ) : (
                           <span className="muted">{p.repo} · no tracked issue</span>
@@ -130,12 +132,12 @@ export function StatusView({ overview, onOpenIssue, onOpenPull }: Props) {
               <li key={issueKey(i.issue)} className="status-row" data-testid={`status-row-${i.issue.number}`}>
                 <div className="row">
                   <span className="issue-main">
-                    <button type="button" className="link" onClick={() => onOpenIssue(i.issue)}>
-                      {issueKey(i.issue)}
-                    </button>{" "}
-                    <span className="muted">{i.title ?? ""}</span>
+                    <IssueLink issue={i.issue} title={i.title} onOpen={() => onOpenIssue(i.issue)} />
+                    <span className="issue-meta">
+                      {i.title && <span aria-hidden="true">{issueKey(i.issue)}</span>}
+                      <span className={`state-word ${i.progress.state}`}>{STATE_LABEL[i.progress.state]}</span>
+                    </span>
                   </span>
-                  <span className={`badge ${i.progress.state}`}>{STATE_LABEL[i.progress.state]}</span>
                 </div>
               </li>
             ))}

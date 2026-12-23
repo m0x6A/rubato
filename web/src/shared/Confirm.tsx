@@ -5,6 +5,9 @@ interface Props {
   ask: ReactNode;
   askLabel?: string;
   askTestId?: string;
+  askTitle?: string;
+  /** Read first what the question has to say (a count); the question shows when it answers true. */
+  before?: () => Promise<boolean>;
   /** The button that does it, named for what it does ("Remove alice"), never "OK". */
   confirm: ReactNode;
   confirmTestId?: string;
@@ -23,7 +26,7 @@ interface Props {
  * way to what it means and two buttons, with focus on the way out. Escape keeps things as they
  * are. No dialog: the question sits where the button was.
  */
-export function Confirm({ ask, askLabel, askTestId, confirm, confirmTestId, keep, explain, wrap, disabled, onConfirm }: Props) {
+export function Confirm({ ask, askLabel, askTestId, askTitle, before, confirm, confirmTestId, keep, explain, wrap, disabled, onConfirm }: Props) {
   const [asking, setAsking] = useState(false);
   const keepButton = useRef<HTMLButtonElement>(null);
   const askButton = useRef<HTMLButtonElement>(null);
@@ -40,7 +43,7 @@ export function Confirm({ ask, askLabel, askTestId, confirm, confirmTestId, keep
 
   if (!asking) {
     return (
-      <button ref={askButton} type="button" disabled={disabled} aria-label={askLabel} data-testid={askTestId} onClick={() => setAsking(true)}>
+      <button ref={askButton} type="button" disabled={disabled} aria-label={askLabel} data-testid={askTestId} title={askTitle} onClick={() => (before ? void before().then(setAsking) : setAsking(true))}>
         {ask}
       </button>
     );

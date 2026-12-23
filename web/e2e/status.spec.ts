@@ -47,7 +47,7 @@ test("issues with no pull request fold behind one line", { tag: ["@status.issue-
   await expect(rest.getByTestId("status-row-915")).toBeHidden();
   await rest.locator("summary").click();
   await expect(rest.getByTestId("status-row-915")).toContainText("m0x6A/rubato#915");
-  await expect(rest.getByTestId("status-row-915").locator(".badge")).toBeVisible();
+  await expect(rest.getByTestId("status-row-915").locator(".state-word")).toBeVisible();
 });
 
 test("without Actions read the rows name the checks and the view says why there are no steps", { tag: ["@status.steps-not-readable"] }, async ({ page }) => {

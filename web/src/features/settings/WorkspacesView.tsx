@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Overview } from "../../protocol.ts";
+import { BackLink } from "../../shared/BackLink.tsx";
 import { Confirm } from "../../shared/Confirm.tsx";
 import { DEFAULT_WORKSPACE } from "../../shared/workspace.ts";
 import { NewWorkspaceForm } from "./NewWorkspaceForm.tsx";
@@ -47,11 +48,9 @@ export function WorkspacesView({ overview, onClose, onChanged, onNotice, onSwitc
 
   return (
     <section className="inspector settings" data-testid="workspaces" aria-label="Workspaces">
+      <BackLink to="Back" onBack={onClose} />
       <header>
         <h2>Workspaces</h2>
-        <button type="button" onClick={onClose}>
-          ← Back
-        </button>
       </header>
       <p className="muted">Each workspace is one application: its own map, pins, layout and drafts.</p>
       <ul className="plain workspace-list" aria-label="Workspaces of this tenant">

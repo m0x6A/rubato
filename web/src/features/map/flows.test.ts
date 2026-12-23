@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { realMap } from "../../../test/fixtures.ts";
 import type { Flow } from "../../protocol.ts";
-import { ARROW_GAP, arrowsFor, flowCounts } from "./flows.ts";
+import { ARROW_GAP, arrowsFor } from "./flows.ts";
 
 const flow = (kind: Flow["kind"], from: string, to: string, carries: string): Flow => ({ kind, from, to, carries });
 const seam = {
@@ -56,13 +56,5 @@ describe("arrows from a seam and a lens (S9)", () => {
     expect(none[0]).toMatchObject({ id: "a-b", kind: "structure", faint: true, label: undefined });
     const onlyData = { id: "a-b", from: "a", to: "b", flows: [flow("data", "a", "b", "x")] };
     expect(arrowsFor(onlyData, "control")[0]?.faint).toBe(true);
-  });
-
-  it("counts the flows of the team's own map", () => {
-    const seams = realMap().seams ?? [];
-    const counts = flowCounts(seams);
-    expect(counts.data + counts.control).toBe(seams.reduce((n, s) => n + (s.flows?.length ?? 0), 0));
-    expect(counts.data).toBeGreaterThan(0);
-    expect(counts.control).toBeGreaterThan(0);
   });
 });

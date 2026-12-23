@@ -1,3 +1,4 @@
+import { BackLink } from "../../shared/BackLink.tsx";
 import { useCallback, useEffect, useState } from "react";
 import { Confirm } from "../../shared/Confirm.tsx";
 import type { MemberView, Role, TenantInfo, WebEvent } from "../../protocol.ts";
@@ -77,12 +78,10 @@ export function MembersView({ tenant, me, onClose, onNotice }: Props) {
 
   return (
     <section className="inspector settings" data-testid="members" aria-label={`Members of ${tenant.name}`}>
-      <div className="settings-actions">
+      <BackLink to="Back" onBack={onClose} />
+      <header>
         <h2>Members of {tenant.name}</h2>
-        <button type="button" onClick={onClose}>
-          ← Back
-        </button>
-      </div>
+      </header>
       {error && (
         <p className="settings-error" role="alert">
           {error}
@@ -143,7 +142,7 @@ export function MembersView({ tenant, me, onClose, onNotice }: Props) {
               The invite is the only gate. Whatever their own access on GitHub, a member reads every open issue, pull request, plan, room and context graph source of this tenant's repositories, private ones included, and can create issues and propose map changes, which Rubato writes as its GitHub App. Approving a plan and merging use their own GitHub account, so GitHub decides those.
             </p>
             <div className="settings-actions">
-              <button type="submit" disabled={busy || !login.trim()}>
+              <button type="submit" className="primary" disabled={busy || !login.trim()}>
                 Invite
               </button>
             </div>

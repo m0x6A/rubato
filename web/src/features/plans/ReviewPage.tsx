@@ -1,3 +1,4 @@
+import { BackLink } from "../../shared/BackLink.tsx";
 import { useEffect, useState } from "react";
 import type { IssueRef, IssueSummary, SessionLogEntry } from "../../protocol.ts";
 import { issueKey, relative } from "../../shared/format.ts";
@@ -74,11 +75,7 @@ export function ReviewPage({ issueRef, issue, onBack }: Props) {
   const [newest, ...earlier] = reviews ?? [];
   return (
     <section className="review-page" data-testid="review-page" aria-label={`Design review of ${issueKey(issueRef)}`}>
-      <p>
-        <button type="button" onClick={onBack}>
-          ← the plan
-        </button>
-      </p>
+      <BackLink to="the plan" onBack={onBack} />
       <h2>
         Design review <span className="muted">{issueKey(issueRef)}{issue?.title ? ` · ${issue.title}` : ""}</span>
       </h2>

@@ -4,6 +4,7 @@ import type { IssueRef, IssueSummary, MapRef, Me, Overview } from "../../protoco
 import { setIssueDrag } from "../../shared/dnd.ts";
 import { closedUnmerged, finishedIssues, openIssues } from "../../shared/finished.ts";
 import { STATE_LABEL, issueKey } from "../../shared/format.ts";
+import { IssueLink } from "../../shared/IssueLink.tsx";
 import type { IssueList as Which } from "../../shared/route.ts";
 import { Backlog } from "./Backlog.tsx";
 import { ownLanes } from "./own.ts";
@@ -98,14 +99,14 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
                 <ProgressRing state={i.progress.state} />
                 <span className="issue-main">
                   {/* A real button, so the row opens from the keyboard; its click reaches the row's handler. */}
-                  <button type="button" className="link">
-                    {issueKey(i.issue)}
-                  </button>{" "}
-                  <span className="muted">{i.title ?? ""}</span>
-                  <div className="muted">{i.pins.map((p) => p.id).join(", ") || "not pinned"}</div>
+                  <IssueLink issue={i.issue} title={i.title} />
+                  <span className="issue-meta">
+                    {i.title && <span aria-hidden="true">{issueKey(i.issue)}</span>}
+                    <span>{i.pins.map((p) => p.id).join(", ") || "not pinned"}</span>
+                    <span className={`state-word ${i.progress.state}`}>{STATE_LABEL[i.progress.state]}</span>
+                  </span>
                 </span>
                 <span className="row-end">
-                  <span className={`badge ${i.progress.state}`}>{STATE_LABEL[i.progress.state]}</span>
                   {closedUnmerged(i) && (
                     <span className="badge closed" title="Closed on GitHub without a merged pull request">
                       closed

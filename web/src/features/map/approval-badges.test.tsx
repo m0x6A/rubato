@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { issue, overview } from "../../../test/fixtures.ts";
 import type { ApprovalState, IssueRef } from "../../protocol.ts";
-import { approvalCounts, buildGraph } from "./graph.ts";
+import { approvalCounts, buildGraph, partWarnings } from "./graph.ts";
 import { PartCard } from "./PartCard.tsx";
 
 function approval(ref: IssueRef, version: ApprovalState["version"]): ApprovalState {
@@ -32,7 +32,10 @@ describe("approvals on a part (ADR 0027)", () => {
     const card = screen.getByTestId("node-rubato-server");
     // An approval that holds changes nothing a person does next: it is on the issue, not on the map (issue #357).
     expect(card).not.toHaveTextContent("1 approved");
-    expect(card).toHaveTextContent("1 approval stale");
-    expect(card).toHaveTextContent("⚠ 1 finding");
+    // One mark with one count (issue #390): the finding and the stale approval are the same trouble.
+    const mark = screen.getByTestId("warnings-rubato-server");
+    expect(mark).toHaveTextContent("⚠ 1");
+    expect(partWarnings(node)).toHaveLength(1);
+    expect(mark).toHaveAttribute("title", partWarnings(node)[0]);
   });
 });

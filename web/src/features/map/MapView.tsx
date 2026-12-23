@@ -1,4 +1,4 @@
-import { Background, BaseEdge, Controls, type Edge, EdgeLabelRenderer, type EdgeProps, Handle, MarkerType, type Node, type NodeChange, type NodeProps, Position, ReactFlow, ReactFlowProvider, applyNodeChanges, getBezierPath, useReactFlow } from "@xyflow/react";
+import { Background, BaseEdge, Controls, type Edge, EdgeLabelRenderer, type EdgeProps, Handle, MarkerType, type Node, type NodeChange, type NodeProps, Position, ReactFlow, ReactFlowProvider, applyNodeChanges, getBezierPath, useReactFlow, useStore } from "@xyflow/react";
 import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { caption, playerReducer, resolveScenario } from "./scenario.ts";
 import type { IssueRef, MapLayout, MapRef, Plan } from "../../protocol.ts";
@@ -6,13 +6,13 @@ import { issueKey } from "../../shared/format.ts";
 import { planLens } from "./lens.ts";
 import { type XY, placePart, positionsToSave } from "./layout.ts";
 import { lit } from "./explain.ts";
-import { type Arrow, LENSES, type Lens, arrowsFor, flowCounts } from "./flows.ts";
+import { type Arrow, LENSES, type Lens, arrowsFor } from "./flows.ts";
 import { type OnPin, useIssueDrop } from "./drop.ts";
 import { hasIssueDrag } from "../../shared/dnd.ts";
 import { type Grouping, boxRepo, clampInBox, groupedToSave, placeGrouped, refitBoxes, refreshNodes, savedIds, settle, settledGrouped } from "./grouped.ts";
 import { type Bundle, badgeState, bundleKey, bundlesOf, isOpen as bundleIsOpen } from "./bundles.ts";
 import { type LabelStack, type Rect, bezierAt, placeLabels, textWidth } from "./labels.ts";
-import { type DraftMarkLike, type Graph, type GraphEdge, type GraphNode, NODE_HEIGHT, NODE_WIDTH, layout, layoutByRepo } from "./graph.ts";
+import { type DraftMarkLike, type Graph, type GraphEdge, type GraphNode, NODE_HEIGHT, NODE_WIDTH, layout, layoutByRepo, seamWarnings } from "./graph.ts";
 import { PartCard } from "./PartCard.tsx";
 import { SeamChip } from "./SeamChip.tsx";
 import { FlowParticles, type ParticleMode, particleBudget, particleMode } from "./particles.tsx";
@@ -49,17 +49,21 @@ type SeamEdgeData = {
   chipTraffic: string | undefined;
   /** Whether this arrow's flow says what it carries now: its seam, or a part at one end, is selected or pointed at (issue #357). */
   labels: boolean;
+  /** Something else is selected or being shown: the chip steps back with its seam. */
+  dim: boolean;
   /** The pointer, or focus, is on this seam's chip or one of its labels; null when it leaves. */
   onPoint: (seam: string | null) => void;
   /** In the By repo grouping, the bundle this seam belongs to while it is open (issue #144): pointing at it keeps it open. */
   bundle?: string | undefined;
   /** In the By repo grouping: where along the curve the labels sit, clear of cards and other labels (labels.ts). */
   labelT?: number | undefined;
+  /** In the flat map's flow lenses only the chip moves: the words stay at the middle, where the still marker is known to be clear of them. */
+  wordsInMiddle: boolean;
 };
 type SeamFlowEdge = Edge<SeamEdgeData, "seam">;
 type BundleEdgeData = { labelT: number | undefined; onPin: OnPin | undefined; bundle: Bundle; inDraft: (id: string) => boolean; dim: boolean; onToggle: (key: string, fromKeyboard: boolean) => void; onDragOpen: (key: string) => void };
 type BundleFlowEdge = Edge<BundleEdgeData, "bundle">;
-type TerritoryEdgeData = { edge: UndeclaredEdge; windowSecs: number; reduced: boolean; still: boolean };
+type TerritoryEdgeData = { edge: UndeclaredEdge; windowSecs: number; reduced: boolean; still: boolean; /** Where along the curve its label sits, clear of the rest (labels.ts). */ labelT?: number | undefined };
 type TerritoryFlowEdge = Edge<TerritoryEdgeData, "territory">;
 
 function MapNodeCard({ data }: NodeProps<MapFlowNode>) {
@@ -84,7 +88,8 @@ const CHIP_ABOVE_FLOW = 24;
  */
 /** About how wide a flow's label is drawn: its text clipped at 27 ch, the arrow, a proposed tag. */
 function flowLabelWidth(a: { label?: string | null | undefined; moving?: boolean | undefined }): number {
-  return textWidth(Math.min((a.label ?? "").length, 27) + 4 + (a.moving ? 9 : 0), 10.5, 16);
+  // Measured in the browser: a clipped label (27 ch and its arrow) is 190 px wide.
+  return textWidth(Math.min((a.label ?? "").length, 27) + 2 + (a.moving ? 9 : 0), 10.5, 2);
 }
 
 function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, markerStart, data }: EdgeProps<SeamFlowEdge>) {
@@ -92,6 +97,7 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
   const [path, midX, midY] = getBezierPath({ sourceX, sourceY: sourceY + offset, targetX, targetY: targetY + offset, sourcePosition, targetPosition });
   const at = data?.labelT !== undefined ? bezierAt({ x: sourceX, y: sourceY + offset }, { x: targetX, y: targetY + offset }, data.labelT) : { x: midX, y: midY };
   const [labelX, labelY] = [at.x, at.y];
+  const words = data?.wordsInMiddle ? { x: midX, y: midY } : at;
   const flow = data && data.arrow.kind !== "structure" ? data.arrow : null;
   const label = flow?.label ?? "";
   // An open bundle stays open while the pointer is on one of its labels (issue #144): the
@@ -110,7 +116,7 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
           {flow && flow.kind !== "structure" && (
             // Data is a filled dot, control a ring: the kind reads without colour. Particles travel
             // in the flow's own direction; with reduced motion one marker sits still (particles.tsx).
-            <FlowParticles id={flow.id} path={path} kind={flow.kind} reversed={flow.reversed} mode={data.particles} reduced={data.still} length={Math.hypot(targetX - sourceX, targetY - sourceY) * 1.15} label={{ at: data.labelT ?? 0.5, half: flowLabelWidth(flow) / 2 }} />
+            <FlowParticles id={flow.id} path={path} kind={flow.kind} reversed={flow.reversed} mode={data.particles} reduced={data.still} length={Math.hypot(targetX - sourceX, targetY - sourceY) * 1.15} label={{ at: data.wordsInMiddle ? 0.5 : (data.labelT ?? 0.5), half: flowLabelWidth(flow) / 2 }} />
           )}
           {flow && (
             // The whole text is in the label; CSS clips it to a layer's gap and lifts the clip while
@@ -119,7 +125,7 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
               className={`seam-label flow-label ${flow.kind}${data.labels ? "" : " quiet"}`}
               onMouseEnter={() => data.onPoint(data.seam.id)}
               onMouseLeave={() => data.onPoint(null)}
-              data-testid={`flow-${flow.id}`} tabIndex={data.labels ? 0 : -1} title={`${flow.kind} flow over ${data.seam.id}: ${label}`} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }} {...keepOpen}>
+              data-testid={`flow-${flow.id}`} tabIndex={data.labels ? 0 : -1} title={`${flow.kind} flow over ${data.seam.id}: ${label}`} style={{ transform: `translate(-50%, -50%) translate(${words.x}px, ${words.y}px)` }} {...keepOpen}>
               <span aria-hidden="true">{flow.reversed ? "← " : ""}</span>
               {flow.moving && <span className="proposed-tag">proposed</span>}
               <span className="flow-text">{label}</span>
@@ -127,7 +133,7 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
             </div>
           )}
           {data.chip && (
-            <div className="seam-label" onMouseEnter={() => data.onPoint(data.seam.id)} onMouseLeave={() => data.onPoint(null)} onFocus={() => data.onPoint(data.seam.id)} onBlur={() => data.onPoint(null)} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - (flow ? CHIP_ABOVE_FLOW : 0)}px)` }} {...keepOpen}>
+            <div className={data.dim ? "seam-label dim" : "seam-label"} onMouseEnter={() => data.onPoint(data.seam.id)} onMouseLeave={() => data.onPoint(null)} onFocus={() => data.onPoint(data.seam.id)} onBlur={() => data.onPoint(null)} style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - (flow ? CHIP_ABOVE_FLOW : 0)}px)` }} {...keepOpen}>
               <SeamChip seam={data.seam} selected={data.selected} onSelect={data.onSelect} onPin={data.onPin} draft={data.draft} traffic={data.chipTraffic} />
             </div>
           )}
@@ -142,13 +148,14 @@ function SeamEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPo
  * with the calls' chevrons and a label. Not a seam: it cannot be selected, pinned or dropped on.
  */
 function TerritoryEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<TerritoryFlowEdge>) {
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const [path, midX, midY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const at = data?.labelT === undefined ? { x: midX, y: midY } : bezierAt({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, data.labelT);
   return (
     <>
       <BaseEdge path={path} interactionWidth={0} />
       {data && (
         <EdgeLabelRenderer>
-          <TerritoryMark edge={data.edge} windowSecs={data.windowSecs} path={path} labelX={labelX} labelY={labelY} reduced={data.reduced} still={data.still} length={Math.hypot(targetX - sourceX, targetY - sourceY) * 1.15} />
+          <TerritoryMark edge={data.edge} windowSecs={data.windowSecs} path={path} labelX={at.x} labelY={at.y} reduced={data.reduced} still={data.still} length={Math.hypot(targetX - sourceX, targetY - sourceY) * 1.15} />
         </EdgeLabelRenderer>
       )}
     </>
@@ -249,6 +256,8 @@ const edgeTypes = { seam: SeamEdge, territory: TerritoryEdge, bundle: BundleEdge
 
 /** How long a bundle stays open after the pointer leaves it, so the pointer can reach a chip (A2). */
 const BUNDLE_CLOSE_MS = 400;
+/** Room around the map when it is fitted to the canvas: the parts get the rest. */
+const FIT_PADDING = 0.08;
 
 interface Props {
   graph: Graph;
@@ -292,6 +301,16 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
   const [positions, setPositions] = useState<Map<string, { x: number; y: number }> | null>(null);
   const { fitView, screenToFlowPosition, getNode, getViewport, setCenter } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
+  // The canvas changes size when the band above it does (the scenario player, the key) and when the
+  // panel or the window does. The map is fitted to it again, so no part ends up below the edge,
+  // until the person pans or zooms: from then on the view is theirs, until they press fit.
+  const movedByHand = useRef(false);
+  const canvasSize = useStore((s) => `${s.width}x${s.height}`);
+  useEffect(() => {
+    if (!movedByHand.current && !/^0x|x0$/.test(canvasSize)) {
+      void fitView({ padding: FIT_PADDING });
+    }
+  }, [canvasSize, fitView]);
   const shape = graph.nodes.map((n) => n.id).join(",") + "|" + graph.edges.map((e) => `${e.from}>${e.to}`).join(",");
 
   useEffect(() => {
@@ -300,7 +319,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
       .then((pos) => {
         if (!cancelled) {
           setPositions(pos);
-          setTimeout(() => fitView({ padding: 0.15 }), 0);
+          setTimeout(() => fitView({ padding: FIT_PADDING }), 0);
         }
       })
       .catch(() => {
@@ -332,7 +351,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
           // Fit once the boxes are on the canvas: two frames, so React has committed them and
           // React Flow has measured them. A timeout of 0 could fit the flat map's bounds, and a
           // tall box then sat with its name bar above the visible canvas (issue #146).
-          requestAnimationFrame(() => requestAnimationFrame(() => void fitView({ padding: 0.15 })));
+          requestAnimationFrame(() => requestAnimationFrame(() => void fitView({ padding: FIT_PADDING })));
         }
       })
       .catch(() => {
@@ -470,7 +489,6 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
   const planView = useMemo(() => (plan ? planLens(plan.plan, graph.edges) : null), [plan, graph]);
   // While a plan is shown, the switch waits: the arrows are the plan's.
   const lens: Lens = planView ? "plan" : chosenLens;
-  const counts = useMemo(() => flowCounts(graph.edges), [graph]);
   // In the Traffic lens on a fresh report: each part's calls a minute, in and out, and how they fare.
   const partTraffic = useMemo(() => (chevronsOn(lens, graph.traffic?.state ?? "not_configured") && graph.traffic ? partRates(graph.traffic, graph.edges) : null), [lens, graph]);
   const vitalsAt = useMemo(() => (trafficFresh && graph.traffic ? trafficVitals(graph.traffic, graph.edges.filter((e) => e.quietFor !== undefined).length) : null), [trafficFresh, graph]);
@@ -500,7 +518,8 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
   );
   // What a flow carries is said where someone is looking (issue #357): on the seams of what is
   // selected or pointed at. Everywhere else the dots and rings still travel, without their words.
-  // A plan's flows and a scenario's step are few and are what the lens is for: always said.
+  // A plan's flows are few and are what the lens is for: always said. A scenario says its current
+  // step's flow and no other (below, per arrow): every label at once covered the map.
   const [pointed, setPointedNow] = useState<MapRef | null>(null);
   // Leaving is forgiven for a moment, so the pointer can travel from a chip or a part to a label
   // and read it in full without the label going away under it.
@@ -560,6 +579,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
     const maxX = Math.max(...boxes.map((r) => r.x + r.w));
     const maxY = Math.max(...boxes.map((r) => r.y + r.h));
     const duration = reducedMotion ? 0 : 300;
+    movedByHand.current = true;
     if ((maxX - minX) * zoom <= width - 2 * margin && (maxY - minY) * zoom <= height - 2 * margin) {
       void setCenter((minX + maxX) / 2, (minY + maxY) / 2, { zoom, duration });
     } else {
@@ -591,7 +611,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
   useEffect(() => {
     if (ghostCount > 0 !== hadGhosts.current) {
       hadGhosts.current = ghostCount > 0;
-      setTimeout(() => fitView({ padding: 0.15 }), 0);
+      setTimeout(() => fitView({ padding: FIT_PADDING }), 0);
     }
   }, [ghostCount, fitView]);
   const wanted: AnyFlowNode[] = useMemo(
@@ -796,17 +816,16 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
     return { bundles, closed, folded: new Set(closed.flatMap((b) => b.seams.map((sm) => sm.id))) };
   }, [grouping, graph, litNow, hoveredBundles, pinnedBundles, dragBundle]);
   // Where along its curve each seam's labels and each bundle's badge sit: clear of the part
-  // cards and of each other (labels.ts). On the flat map only the Structure lens's chips move:
-  // two seams between the same parts would otherwise share a spot. Its flow lenses keep their
-  // middles, where each flow's still marker (reduced motion) is known to stay clear of the labels.
+  // cards and of each other (labels.ts). The flat map's chips move the same way, in
+  // every lens: two seams between the same parts, or two that cross, would otherwise share a spot.
+  // In the flat map's flow lenses a flow's words show only while its seam is pointed at, or is the
+  // player's step: they take no room from other seams, and stay where the still marker expects them.
+  const wordsInMiddle = !grouping && !planView && (lens === "data" || lens === "control" || lens === "scenario");
   const labelTs = useMemo(() => {
-    if (!grouping && (lens !== "structure" || planView)) {
-      return new Map<string, number>();
-    }
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const cards = new Map<string, Rect>();
     for (const n of nodes) {
-      if (n.type !== "map") {
+      if (n.type !== "map" && n.type !== "ghost") {
         continue;
       }
       const parent = n.parentId ? byId.get(n.parentId) : undefined;
@@ -824,18 +843,27 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
       .filter((e) => !inBundle.has(e.id))
       .map((e) => {
         const arrows = arrowsFor(planView ? { ...e, flows: planView.flows.get(e.id) } : e, lens);
-        const chipChars = e.id.length + (e.openPlans.length ? 9 : 0) + (e.issues.length ? 10 : 0) + (e.collision || e.findings.length || e.quietFor !== undefined ? 3 : 0) + (draftMarks?.has(e.id) ? 24 : 0);
+        const observed = showTraffic ? seamChip(e, graph.traffic ?? { state: "not_configured" }) : undefined;
+        // What was observed is a second line of the chip.
+        const chipChars = Math.max(e.id.length + (seamWarnings(e).length ? 4 : 0) + (draftMarks?.has(e.id) ? 24 : 0), observed?.length ?? 0);
         return {
           key: e.id,
           from: e.from,
           to: e.to,
-          arrows: arrows.map((a) => ({ offset: a.offset, label: a.kind === "structure" ? null : { width: flowLabelWidth(a), height: 17 } })),
-          chip: { width: textWidth(chipChars, 11, 22), height: 26 },
+          arrows: arrows.map((a) => ({ offset: a.offset, label: a.kind === "structure" ? null : wordsInMiddle ? { width: 0, height: 0 } : { width: flowLabelWidth(a), height: 17 } })),
+          chip: { width: textWidth(chipChars, 11, 22), height: observed ? 42 : 26 },
           chipAbove: CHIP_ABOVE_FLOW,
+          ...(wordsInMiddle ? { words: arrows.filter((a) => a.kind !== "structure").map((a) => ({ offset: a.offset, label: { width: flowLabelWidth(a), height: 17 } })) } : {}),
         };
       });
     for (const b of bundles.values()) {
       stacks.push({ key: `bundle-${b.key}`, from: b.from, to: b.to, arrows: [{ offset: 0, label: null }], chip: { width: textWidth(9, 10.5, 20), height: 22 }, chipAbove: 0 });
+    }
+    if (showTraffic) {
+      const calls = [...(graph.territory ?? []).map((u) => [u.from, u.to]), ...ghostView.edges.map((g) => [endId(g.from), endId(g.to)])];
+      for (const [from, to] of calls as [string, string][]) {
+        stacks.push({ key: `territory-${from}-${to}`, from, to, arrows: [{ offset: 0, label: null }], chip: { width: textWidth(34, 11, 22), height: 26 }, chipAbove: 0 });
+      }
     }
     const placed = placeLabels(stacks, cards);
     for (const [seam, key] of inBundle) {
@@ -845,7 +873,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
       }
     }
     return placed;
-  }, [grouping, nodes, graph, bundles, lens, planView, draftMarks]);
+  }, [grouping, nodes, graph, bundles, lens, planView, draftMarks, showTraffic, ghostView, wordsInMiddle]);
   const edges: (SeamFlowEdge | BundleFlowEdge | TerritoryFlowEdge)[] = useMemo(() => {
     const chevronsFor = (e: GraphEdge) => {
       if (!showTraffic || !e.traffic) {
@@ -901,7 +929,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
               .filter(Boolean)
               .join(" "),
             ...(arrow.reversed ? { markerStart: marker } : { markerEnd: marker }),
-            data: { seam: e, arrow, chip: i === 0, selected: selectedSeam === e.id, onSelect: (id: string) => onSelect({ kind: "seam", id }), onPin, draft: draftMarks?.get(e.id), particles: particleMode(arrow, lens, step?.arrow === arrow.id), still: reducedMotion, chevrons: chevronsFor(e), chipTraffic: chipFor(e), bundle: bundleOf(e), labelT: labelTs.get(e.id), labels: labelled === null || labelled.has(e.id), onPoint },
+            data: { seam: e, arrow, chip: i === 0, selected: selectedSeam === e.id, onSelect: (id: string) => onSelect({ kind: "seam", id }), onPin, draft: draftMarks?.get(e.id), particles: particleMode(arrow, lens, step?.arrow === arrow.id), still: reducedMotion, chevrons: chevronsFor(e), chipTraffic: chipFor(e), bundle: bundleOf(e), labelT: labelTs.get(e.id), wordsInMiddle, labels: lens === "scenario" ? step?.arrow === arrow.id : labelled === null || labelled.has(e.id), dim: litNow !== null && !litNow.seams.has(e.id), onPoint },
           };
         }),
       );
@@ -918,7 +946,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
           className: "territory",
           selectable: false,
           focusable: false,
-          data: { edge: u, windowSecs, reduced: reducedMotion, still: false },
+          data: { edge: u, windowSecs, reduced: reducedMotion, still: false, labelT: labelTs.get(`territory-${u.from}-${u.to}`) },
         }))
       : [];
     // Calls to or from a ghost: territory too, drawn the same way (issue #140).
@@ -931,7 +959,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
         className: "territory",
         selectable: false,
         focusable: false,
-        data: { edge: { from: endText(g.from), to: endText(g.to), calls: g.calls, errors: g.errors }, windowSecs, reduced: reducedMotion, still: false },
+        data: { edge: { from: endText(g.from), to: endText(g.to), calls: g.calls, errors: g.errors }, windowSecs, reduced: reducedMotion, still: false, labelT: labelTs.get(`territory-${endId(g.from)}-${endId(g.to)}`) },
       });
     }
     // Dots, rings and chevrons share one cap; only one lens is on, so they never add up.
@@ -972,6 +1000,45 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
   const nothingSaved = grouping ? Object.keys(stored?.grouped ?? {}).length + Object.keys(stored?.boxes ?? {}).length === 0 : Object.keys(stored?.positions ?? {}).length === 0;
   // The key to what the arrows mean is one press away; what a lens cannot show, and why, is never folded.
   const keyInSight = lens === "plan" || (lens === "traffic" && unknownSentence(traffic) !== null);
+  const key = (
+    <Legend folded={!keyInSight}>
+      {lens === "plan" && plan && planView && (
+        <>
+          <strong>The plan of {issueKey(plan.issue)}.</strong> The parts it changes are painted
+          {planView.flows.size > 0 ? (
+            <>
+              ;{" "}
+              <svg width="34" height="8" aria-hidden="true">
+                <line x1="0" y1="4" x2="34" y2="4" className="legend-line proposed" />
+              </svg>{" "}
+              is what it will send, proposed and not there yet.
+            </>
+          ) : (
+            ". It declares no flows."
+          )}
+          {planView.unplaced > 0 && ` ${planView.unplaced} of its flows cannot be drawn: the seam does not join the two parts.`}
+        </>
+      )}
+      {lens === "structure" && "Each arrow points from the part that depends to the part it depends on. A lit part is one an open plan changes; ⚠ counts what needs a person there."}
+      {lens === "traffic" && <TrafficLegendText traffic={traffic} onConfigure={onConfigure} />}
+      {lens === "data" && (
+        <>
+          <svg width="34" height="8" aria-hidden="true">
+            <line x1="0" y1="4" x2="34" y2="4" className="legend-line" />
+          </svg>{" "}
+          <i className="key-mark data" aria-hidden="true" /> Data moves along a solid arrow as dots, in the arrow's direction. A faint seam declares no data flow. Select or point at a part or a seam to read what its flows carry.
+        </>
+      )}
+      {lens === "control" && (
+        <>
+          <svg width="34" height="8" aria-hidden="true">
+            <line x1="0" y1="4" x2="34" y2="4" className="legend-line" strokeDasharray="7 5" />
+          </svg>{" "}
+          <i className="key-mark control" aria-hidden="true" /> Control runs along a dashed arrow as rings: one side tells the other to act. A faint seam declares no control flow. Select or point at a part or a seam to read what its flows carry.
+        </>
+      )}
+    </Legend>
+  );
   const band = (
     <div className="map-band" data-testid="map-band">
       <div className="map-band-row">
@@ -989,16 +1056,17 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
             >
               {l.id === "traffic" && <i className="live-dot" aria-hidden="true" />}
               {l.label}
-              {(l.id === "data" || l.id === "control") && ` (${counts[l.id]})`}
               {l.id === "traffic" && vitalsAt && vitalsAt.calls > 0 && <span className="lens-rate" aria-hidden="true"> · {compactRate(vitalsAt.perMin)}/min</span>}
             </button>
           ))}
           {graph.scenarios.length > 0 && (
             <button type="button" role="radio" aria-checked={lens === "scenario"} className={lens === "scenario" ? "active" : ""} onClick={() => setLens("scenario")} disabled={planView !== null} title={planView ? "Close the issue to choose what the arrows show" : "Play a journey through the system, step by step"}>
-              Scenarios ({graph.scenarios.length})
+              Scenarios
             </button>
           )}
         </div>
+        {/* The key sits in the row: closed it costs no height; open it takes the line below. */}
+        {lens !== "scenario" && !keyInSight && key}
         <div className="map-actions">
           {/* How the map is laid out, said on the button; the two ways to change it are behind it. */}
           <span className="view-menu" data-testid="view-menu">
@@ -1138,45 +1206,7 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
         </div>
       )}
       {lens === "traffic" && trafficFresh && graph.traffic && <TrafficLine traffic={graph.traffic} quietSeams={vitalsAt?.quietSeams ?? 0} toSettle={toSettle} />}
-      {lens !== "scenario" && (
-        <Legend folded={!keyInSight}>
-          {lens === "plan" && plan && planView && (
-            <>
-              <strong>The plan of {issueKey(plan.issue)}.</strong> Its parts are painted, the rest steps back
-              {planView.flows.size > 0 ? (
-                <>
-                  , and what it will send is proposed:{" "}
-                  <svg width="34" height="8" aria-hidden="true">
-                    <line x1="0" y1="4" x2="34" y2="4" className="legend-line proposed" />
-                  </svg>{" "}
-                  its dashes move along dashed arrows; nothing travels on them yet.
-                </>
-              ) : (
-                ". It declares no flows."
-              )}
-              {planView.unplaced > 0 && ` ${planView.unplaced} of its flows cannot be drawn: the seam does not join the two parts.`}
-            </>
-          )}
-          {lens === "structure" && "Each arrow points from the part that depends to the part it depends on."}
-          {lens === "traffic" && <TrafficLegendText traffic={traffic} onConfigure={onConfigure} />}
-          {lens === "data" && (
-            <>
-              <svg width="34" height="8" aria-hidden="true">
-                <line x1="0" y1="4" x2="34" y2="4" className="legend-line" />
-              </svg>{" "}
-              <i className="key-mark data" aria-hidden="true" /> Data moves along a solid arrow as dots, in the arrow's direction. A faint seam declares no data flow. Select or point at a part or a seam to read what its flows carry.
-            </>
-          )}
-          {lens === "control" && (
-            <>
-              <svg width="34" height="8" aria-hidden="true">
-                <line x1="0" y1="4" x2="34" y2="4" className="legend-line" strokeDasharray="7 5" />
-              </svg>{" "}
-              <i className="key-mark control" aria-hidden="true" /> Control runs along a dashed arrow as rings: one side tells the other to act. A faint seam declares no control flow. Select or point at a part or a seam to read what its flows carry.
-            </>
-          )}
-        </Legend>
-      )}
+      {lens !== "scenario" && keyInSight && key}
     </div>
   );
 
@@ -1228,11 +1258,17 @@ function Inner({ graph, selected, onSelect, onPin, layout: stored, onMove, onAut
               onSelect(null);
               setPinnedBundles(new Set());
             }}
+            onMoveStart={(e) => {
+              // Only a person's own pan or zoom comes with an event.
+              if (e) {
+                movedByHand.current = true;
+              }
+            }}
             proOptions={{ hideAttribution: true }}
             minZoom={0.2}
           >
             <Background gap={24} />
-            <Controls showInteractive={false} />
+            <Controls showInteractive={false} fitViewOptions={{ padding: FIT_PADDING }} onZoomIn={() => (movedByHand.current = true)} onZoomOut={() => (movedByHand.current = true)} onFitView={() => (movedByHand.current = false)} />
           </ReactFlow>
         )}
       </div>

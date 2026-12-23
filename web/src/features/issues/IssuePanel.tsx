@@ -7,6 +7,7 @@ import { DraftSection, PlanFileNote, WhereItFits } from "../plans/index.ts";
 import { RoomSection, type VoiceHeld, roomFor, roomLimit } from "../room/index.ts";
 import type { IssueDetail, IssueRef, IssueSummary, MapRef, Me, Overview, PinRequest } from "../../protocol.ts";
 import { isFinished } from "../../shared/finished.ts";
+import { BackLink } from "../../shared/BackLink.tsx";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
 import { isRetired } from "../../shared/map.ts";
 import type { IssueSection } from "../../shared/route.ts";
@@ -52,7 +53,6 @@ const SECTIONS: { id: IssueSection; label: string }[] = [
   { id: "plan", label: "Plan" },
   { id: "room", label: "Room" },
   { id: "sessions", label: "Sessions" },
-  { id: "pr", label: "Pull request" },
 ];
 
 /**
@@ -63,7 +63,7 @@ const SECTIONS: { id: IssueSection; label: string }[] = [
  * channel they joined stays joined until the issue closes. Pull request leads to the pull
  * request's page (issue #382), where it is read from GitHub (ADR 0034).
  */
-export function IssuePanel({ overview, me, selected, section, onSection, onClose, backLabel = "← all issues", onOpenIssue, onLaunch, onPin, onUnpin, onNotice, onShowSeam, onLaunchLead, onPairCompanion, planOnMap }: Props) {
+export function IssuePanel({ overview, me, selected, section, onSection, onClose, backLabel = "all issues", onOpenIssue, onLaunch, onPin, onUnpin, onNotice, onShowSeam, onLaunchLead, onPairCompanion, planOnMap }: Props) {
   const own = ownConnectedCompanions(overview, me);
   // A lead only with the server's flag on, on a companion of yours that runs leads (ADR 0072).
   const leadOn = overview.orchestrator ? own.find((c) => c.can_lead) : undefined;
@@ -97,27 +97,55 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
   const sessions = selected.sessions ?? [];
   const pr = selected.pull_request;
   const hasRoom = roomFor(selected) !== null;
-  const shown = SECTIONS.filter((s) => s.id !== "pr" || pr);
-  // A link may name a section this issue does not have (no pull request yet): the overview shows.
-  const at = shown.some((s) => s.id === section) ? section : "overview";
+  // `pr` is the pull request's page, not a part shown here: the overview stays under it.
+  const at = SECTIONS.some((s) => s.id === section) ? section : "overview";
   const count: Partial<Record<IssueSection, number>> = { sessions: sessions.length };
 
   return (
     <section data-testid="issue-detail" className="issue-view">
       <header className="issue-head">
-        <button className="link back" onClick={onClose}>
-          {backLabel}
-        </button>
+        {/* The way back, and what is rarely wanted: one quiet row above what the issue is. */}
+        <div className="issue-bar">
+          <BackLink to={backLabel} onBack={onClose} />
+          {/* What a person does to the issue itself, as themselves: one quiet menu, on every state. */}
+          <IssueActions
+            issue={selected.issue}
+            closed={acted ?? closedInOverview}
+            pinned={selected.pins.length > 0}
+            offer={detail?.offer}
+            baseUpdatedAt={detail?.updated_at}
+            onChanged={(r, did) => {
+              setDetail(r.detail);
+              setActed(r.detail.state === "closed");
+              if (did === "remove" && !r.still_pinned) {
+                // Its pins are gone, so it may be in no list: back to where the person came from.
+                onNotice?.(`${key} removed: closed as not planned on GitHub, unpinned here.`);
+                onClose();
+              } else {
+                onNotice?.(`${key} ${did === "reopen" ? "reopened" : "closed"} on GitHub.`);
+              }
+            }}
+          />
+        </div>
         <h2 ref={heading} tabIndex={-1}>
+          {selected.title ?? key}
+        </h2>
+        <p className="issue-meta">
           {selected.url ? (
-            <a href={selected.url} target="_blank" rel="noreferrer">
+            <a href={selected.url} target="_blank" rel="noreferrer" title="Open on GitHub">
               {key}
+              <span aria-hidden="true"> ↗</span>
             </a>
           ) : (
-            key
+            selected.title && <span>{key}</span>
           )}
-        </h2>
-        {selected.title && <p className="issue-title">{selected.title}</p>}
+          {/* It leads to a page of its own (issue #382), so it is a link here and not one of the parts below. */}
+          {pr && (
+            <button type="button" className="link" data-testid="open-pull-view" onClick={() => onSection("pr")}>
+              Pull request #{pr.number}
+            </button>
+          )}
+        </p>
         <StageRail state={selected.progress.state} blockedFrom={selected.progress.blocked_from} />
         {/* One line: where it stands, when that was last heard, and what it waits for; the step beside it. */}
         {finished ? (
@@ -191,25 +219,6 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
             )}
           </div>
         )}
-        {/* What a person does to the issue itself, as themselves: one quiet menu, on every state. */}
-        <IssueActions
-          issue={selected.issue}
-          closed={acted ?? closedInOverview}
-          pinned={selected.pins.length > 0}
-          offer={detail?.offer}
-          baseUpdatedAt={detail?.updated_at}
-          onChanged={(r, did) => {
-            setDetail(r.detail);
-            setActed(r.detail.state === "closed");
-            if (did === "remove" && !r.still_pinned) {
-              // Its pins are gone, so it may be in no list: back to where the person came from.
-              onNotice?.(`${key} removed: closed as not planned on GitHub, unpinned here.`);
-              onClose();
-            } else {
-              onNotice?.(`${key} ${did === "reopen" ? "reopened" : "closed"} on GitHub.`);
-            }
-          }}
-        />
         {voice && (
           <p className="in-voice" data-testid="in-voice">
             <span className="dot live" aria-hidden="true" /> In voice{voice.via ? ` · speech via ${voice.via}` : ""}{" "}
@@ -221,8 +230,8 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
       </header>
 
       <nav className="tabs sections" aria-label="Parts of this issue">
-        {shown.map((s) => (
-          <button key={s.id} type="button" className={at === s.id ? "active" : ""} aria-current={at === s.id ? "page" : undefined} data-testid={s.id === "pr" ? "open-pull-view" : `section-${s.id}`} onClick={() => onSection(s.id)}>
+        {SECTIONS.map((s) => (
+          <button key={s.id} type="button" className={at === s.id ? "active" : ""} aria-current={at === s.id ? "page" : undefined} data-testid={`section-${s.id}`} onClick={() => onSection(s.id)}>
             {s.label}
             {(count[s.id] ?? 0) > 0 && (
               <span className="tab-count" aria-label={`${count[s.id]}`}>
