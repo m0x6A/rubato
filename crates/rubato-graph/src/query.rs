@@ -166,30 +166,6 @@ impl Store {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::fts_query;
-
-    #[test]
-    fn what_someone_typed_never_reaches_fts5_as_syntax() {
-        let cases = [
-            ("replace_source", Some(r#""replace"* "source"*"#)),
-            (
-                "crates/rubato-server",
-                Some(r#""crates"* "rubato"* "server"*"#),
-            ),
-            (r#"a" OR "b"#, Some(r#""a"* "OR"* "b"*"#)),
-            ("NEAR(x y)", Some(r#""NEAR"* "x"* "y"*"#)),
-            ("  -- * ", None),
-            ("", None),
-        ];
-        for (typed, want) in cases {
-            assert_eq!(fts_query(typed).as_deref(), want, "{typed:?}");
-        }
-        println!("checked {} typed queries", cases.len());
-    }
-}
-
 /// What `context` is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum About<'a> {
@@ -562,5 +538,29 @@ impl Store {
         }
         c.truncated = cut;
         Ok(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fts_query;
+
+    #[test]
+    fn what_someone_typed_never_reaches_fts5_as_syntax() {
+        let cases = [
+            ("replace_source", Some(r#""replace"* "source"*"#)),
+            (
+                "crates/rubato-server",
+                Some(r#""crates"* "rubato"* "server"*"#),
+            ),
+            (r#"a" OR "b"#, Some(r#""a"* "OR"* "b"*"#)),
+            ("NEAR(x y)", Some(r#""NEAR"* "x"* "y"*"#)),
+            ("  -- * ", None),
+            ("", None),
+        ];
+        for (typed, want) in cases {
+            assert_eq!(fts_query(typed).as_deref(), want, "{typed:?}");
+        }
+        println!("checked {} typed queries", cases.len());
     }
 }
