@@ -326,6 +326,7 @@ mod tests {
                 plan_path: None,
             }],
             nodes: vec![MapNode {
+                people: vec![],
                 id: "a".into(),
                 kind: NodeKind::Context,
                 repo: Some("o/node-only".into()),
@@ -656,6 +657,7 @@ mod workspace_tests {
             nodes: nodes
                 .iter()
                 .map(|id| MapNode {
+                    people: vec![],
                     id: (*id).into(),
                     kind: NodeKind::Context,
                     repo: Some("acme/auth".into()),

@@ -253,7 +253,7 @@ async fn a_graph_tool_may_ask_about_any_issue_and_still_needs_a_known_launch() {
         .await
         .unwrap();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 3 + 5);
+    assert_eq!(tools.len(), 5 + 5);
     for t in tools
         .iter()
         .filter(|t| t["name"].as_str().unwrap().starts_with("graph_"))
@@ -290,7 +290,7 @@ async fn without_a_copy_the_tools_say_so_and_without_the_graph_they_are_not_list
         .json()
         .await
         .unwrap();
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 5);
     let r = off.call(7, "graph_status", json!({})).await;
     assert_eq!(body(&r)["refused"], "no_copy");
 }

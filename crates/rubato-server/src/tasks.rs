@@ -15,7 +15,7 @@ use crate::kernel::tenancy::{TenantId, WsKey};
 use crate::{
     admin, agent_reports, approve, auth, companion_link, github_poll, issues, launch, map,
     map_draft, new_issue, overview, pairing, pins, plan_status, plans, pulls, queue, rooms,
-    session_messages, traffic, webhooks,
+    session_messages, topics, traffic, webhooks,
 };
 use anyhow::{Result, anyhow};
 use chrono::Utc;
@@ -769,6 +769,9 @@ impl Poller {
             .await
             .unwrap_or_default();
         session_messages::record_gauges(app, &sessions).await;
+        if let Err(e) = topics::record_gauges(app).await {
+            tracing::error!(error = %format!("{e:#}"), "recording the topics gauge failed");
+        }
         // Lines of launches no companion reports any more (a revoked one sends no snapshot).
         for t in &tenants {
             if let Err(e) = agent_reports::prune_absent(&app.db, t, &app.latest_sessions()).await {
@@ -1159,6 +1162,19 @@ pub fn spawn(app: App, shutdown: watch::Receiver<bool>) -> Tasks {
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(()),
                     },
+                }
+            }
+        }
+    });
+    // Right after a topic or a room changed, what each launched agent may read of it (ADR 0093).
+    // Best effort: the next poll tick sends what this missed.
+    tasks.spawn("plan_status_topics", Kind::BestEffort, {
+        let (app, mut shutdown) = (app.clone(), shutdown.clone());
+        async move {
+            loop {
+                tokio::select! {
+                    _ = shutdown.changed() => return Ok(()),
+                    () = app.topics_changed.notified() => plan_status::on_topics(&app).await,
                 }
             }
         }

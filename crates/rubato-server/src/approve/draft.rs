@@ -12,6 +12,7 @@ use crate::auth::CurrentUser;
 use crate::kernel::http::Ws;
 use crate::kernel::state::App;
 use crate::plan_drafts::{self, DraftRow, RevisionRow};
+use crate::topics;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -207,6 +208,25 @@ pub async fn approve_draft(
             json!({ "reasons": fit.reasons }),
         ));
     }
+    // Changes a teammate asked for and nobody settled: said, and approved past only by naming
+    // each, so one that came in after the approver looked still stops them.
+    let open = topics::open_changes(&app, t, &issue, &draft.branch)
+        .await
+        .map_err(internal)?;
+    let unseen: Vec<_> = open
+        .into_iter()
+        .filter(|(id, _)| !req.over_changes.contains(id))
+        .collect();
+    if !unseen.is_empty() {
+        let mut asked_by: Vec<_> = unseen.into_iter().map(|(_, who)| who).collect();
+        asked_by.sort();
+        asked_by.dedup();
+        return Err(refuse(
+            StatusCode::CONFLICT,
+            reason::CHANGES_ASKED,
+            json!({ "asked_by": asked_by }),
+        ));
+    }
     let approval = RubatoApproval {
         id: Uuid::new_v4(),
         issue: issue.clone(),
@@ -247,6 +267,7 @@ pub async fn approve_draft(
             "plan approved in Rubato"
         );
         let plan_path = rev.files.first().map(|f| f.path.as_str()).unwrap_or("");
+        topics::on_approved(&app, t, &issue, &draft.branch, &login, &req.over_changes).await;
         super::deliver::on_recorded(&app, &stored, &draft.owner, plan_path).await;
         app.notify_in(t, "approve");
     }

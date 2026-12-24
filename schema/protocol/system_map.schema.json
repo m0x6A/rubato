@@ -110,6 +110,13 @@
             "null"
           ]
         },
+        "people": {
+          "description": "GitHub logins of the people who answer for this part (ADR 0094): who a question about it\nis put to, and who a plan that touches it should be shown to. Rubato never blocks on them.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "repo": {
           "description": "`owner/name` of the repository holding the code, if any.",
           "type": [

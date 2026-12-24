@@ -48,6 +48,8 @@ const REQUIRED = [
   "RateLimited",
   "WebhookUnattachedHigh",
   "ContextGraphSourcesCut",
+  // Issue #400 (ADR 0093).
+  "AgentQuestionWaiting",
 ];
 
 /** Panel title and the series it must query. Later PRs of issue #48 add theirs. */
@@ -116,6 +118,9 @@ const INTERACTIVE_MAP: [string, string][] = [
   ["Companion refusals", "rubato_companion_refused_total"],
   ["Graph sources per companion", "rubato_graph_snapshots_total"],
   ["Graph sources per companion", "rubato_graph_sources_truncated_total"],
+  // Issue #400 (ADR 0093): the O-rows of web-server and companion-server name these.
+  ["Topics by kind and act", "rubato_topics_total"],
+  ["Oldest question of a live agent", "rubato_topics_oldest_agent_question"],
 ];
 
 type Panel = { id?: number; title: string; type?: string; targets?: { expr?: string }[] };

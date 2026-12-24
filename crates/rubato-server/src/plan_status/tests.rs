@@ -254,6 +254,49 @@ async fn a_tick_sends_once_per_change_and_only_to_a_companion_that_takes_it() {
     );
 }
 
+/// ADR 0093: what the team settled goes only to a companion that takes it, and a new goal is a
+/// change to send.
+#[tokio::test]
+async fn the_teams_context_goes_to_a_companion_that_takes_topics() {
+    let mut h = h(&[capability::AGENT_MCP, capability::TOPICS]).await;
+    on_tick(&h.app, &built(summary())).await;
+    assert!(h.pushed()[0].team.is_some());
+    let raised = crate::topics::raise(
+        axum::extract::State(h.app.clone()),
+        crate::kernel::http::Ws(crate::kernel::tenancy::WsKey::of_default("default")),
+        crate::auth::CurrentUser("m0x6A".into()),
+        axum::Json(rubato_protocol::NewTopic {
+            id: Uuid::new_v4(),
+            kind: rubato_protocol::TopicKind::Goal,
+            text: "Plan together".into(),
+            why: None,
+            options: vec![],
+            issue: None,
+            issues: vec![issue()],
+            draft: None,
+            part: None,
+            asked_of: vec![],
+        }),
+    )
+    .await;
+    assert!(raised.is_ok());
+    // At once, not a poll tick later, and once.
+    on_topics(&h.app).await;
+    let next = h.pushed();
+    assert_eq!(next.len(), 1);
+    on_topics(&h.app).await;
+    on_tick(&h.app, &built(summary())).await;
+    assert!(h.pushed().is_empty(), "nothing changed since");
+    assert_eq!(
+        next[0].team.as_ref().unwrap().goals[0].goal,
+        "Plan together"
+    );
+
+    let mut without = self::h(&[capability::AGENT_MCP]).await;
+    on_tick(&without.app, &built(summary())).await;
+    assert!(without.pushed()[0].team.is_none());
+}
+
 #[tokio::test]
 async fn a_new_socket_gets_a_fresh_push_and_a_welcome_sends_from_the_cache() {
     let mut h = h(&[capability::AGENT_MCP]).await;

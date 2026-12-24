@@ -28,6 +28,15 @@ pub async fn github_id_of(db: &SqlitePool, login: &str) -> Result<Option<i64>> {
     Ok(id.flatten())
 }
 
+/// Every login that has logged in, for local development, where each is a member (ADR 0088).
+pub async fn logins(db: &SqlitePool) -> Result<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT login FROM users ORDER BY lower(login)")
+            .fetch_all(db)
+            .await?,
+    )
+}
+
 /// End every web session of `login` and drop its user tokens, inside the caller's transaction:
 /// the login now belongs to someone else (Decision 15), or the person left their last tenant.
 /// Returns how many sessions ended.

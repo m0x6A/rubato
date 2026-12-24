@@ -53,6 +53,11 @@ pub struct DraftApproveRequest {
     pub rev: Option<u32>,
     #[serde(default)]
     pub summary: String,
+    /// The requests for changes (topic ids) the approver saw open and goes past (ADR 0093). Any
+    /// other open one refuses the approval with who asked, so nobody approves past a teammate
+    /// unknowingly.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub over_changes: Vec<Uuid>,
 }
 
 /// A recorded approval. A second press of the same version answers the first one, with
@@ -100,6 +105,8 @@ pub mod reason {
     /// A row of `## ADRs proposed` has no Blob, or one that is not the mirrored file's: the
     /// handoff would fail `adr_changed`.
     pub const ADRS_UNPINNED: &str = "adrs_unpinned";
+    /// Someone asked for changes that are not settled; `asked_by` says who (ADR 0093).
+    pub const CHANGES_ASKED: &str = "changes_asked";
 }
 
 pub mod routes {

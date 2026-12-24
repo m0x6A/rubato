@@ -1106,3 +1106,31 @@ mod call_in_tests {
         new_turn(&h, la, &mut sa).await;
     }
 }
+
+/// ADR 0093: three plans on one seam are one notice in each room, naming how many more there are;
+/// a plan that joins later adds none to the rooms already told.
+#[tokio::test]
+async fn a_room_hears_of_a_seam_once_however_many_plans_meet_there() {
+    let h = harness().await;
+    let t = crate::kernel::tenancy::TenantId::default_tenant();
+    for n in 1..=3 {
+        plan_on(&h, n, &format!("issue/{n}-x"), "web-server").await;
+    }
+    assert_eq!(post_seam_notices(&h.app, &t).await.unwrap(), 3);
+    let first = read(&h, "carol", 1, "issue/1-x").await;
+    assert_eq!(notices(&first).len(), 1);
+    assert_eq!(
+        first[0].text,
+        "This plan, m0x6A/rubato#2 on issue/2-x and 1 more plan touch web-server."
+    );
+    plan_on(&h, 4, "issue/4-x", "web-server").await;
+    assert_eq!(
+        post_seam_notices(&h.app, &t).await.unwrap(),
+        1,
+        "only the new plan's room"
+    );
+    // Another seam between two of them is news.
+    plan_on(&h, 1, "issue/1-x", "server-github").await;
+    plan_on(&h, 2, "issue/2-x", "server-github").await;
+    assert_eq!(post_seam_notices(&h.app, &t).await.unwrap(), 2);
+}

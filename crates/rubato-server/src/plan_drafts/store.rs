@@ -197,6 +197,30 @@ pub async fn latest(db: &SqlitePool, t: &TenantId, draft_id: Uuid) -> Result<Opt
     r.as_ref().map(revision).transpose()
 }
 
+/// Whose draft is on each branch of each issue, and its newest revision's number, without files.
+pub async fn newest_revisions(
+    db: &SqlitePool,
+    t: &TenantId,
+) -> Result<std::collections::HashMap<(IssueRef, String), (String, u32)>> {
+    let rows = sqlx::query(
+        "SELECT d.repo, d.number, d.branch, d.owner, MAX(r.rev) AS rev FROM plan_drafts d JOIN plan_draft_revisions r ON r.draft_id = d.id AND r.tenant_id = ? WHERE d.tenant_id = ? GROUP BY d.id",
+    )
+    .bind(t.as_str())
+    .bind(t.as_str())
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let issue = IssueRef::new(r.get::<String, _>("repo"), r.get::<i64, _>("number") as u64);
+            (
+                (issue, r.get("branch")),
+                (r.get("owner"), r.get::<i64, _>("rev") as u32),
+            )
+        })
+        .collect())
+}
+
 pub async fn revisions(db: &SqlitePool, t: &TenantId, draft_id: Uuid) -> Result<Vec<RevisionRow>> {
     let rows = sqlx::query(&format!(
         "SELECT {REVISION_COLUMNS} FROM plan_draft_revisions WHERE tenant_id = ? AND draft_id = ? ORDER BY rev"

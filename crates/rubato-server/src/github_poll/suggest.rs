@@ -187,6 +187,7 @@ mod tests {
 
     fn map() -> SystemMap {
         let node = |id: &str, path: Option<&str>, description: &str| MapNode {
+            people: vec![],
             id: id.into(),
             kind: NodeKind::Context,
             repo: Some("o/r".into()),

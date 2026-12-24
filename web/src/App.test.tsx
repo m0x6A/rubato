@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { issue, minutesAgo, openIssue, overview } from "../test/fixtures.ts";
 import { autoArrangeItem, offered } from "../test/map.ts";
 import { App } from "./App.tsx";
-import type { IssueSummary, MapRef } from "./protocol.ts";
+import type { IssueSummary, MapRef, TopicsView } from "./protocol.ts";
 import { resetNeedsLogin } from "./shared/api.ts";
 
 class QuietSocket {
@@ -25,6 +25,8 @@ let loggedOut: boolean;
 /** The team's stored layout, as `PUT` and `DELETE /api/layout` change it. */
 let layoutStore: Record<string, { x: number; y: number }>;
 let layoutAnswer: { status: number; body?: string };
+/** The workspace's topics; null is a server from before them (its page's own answer). */
+let topicsStore: TopicsView | null;
 
 beforeEach(() => {
   // Every test starts on the issue list: the view is in the URL (issue #357).
@@ -36,6 +38,7 @@ beforeEach(() => {
   loggedOut = false;
   layoutStore = {};
   layoutAnswer = { status: 204 };
+  topicsStore = null;
   vi.stubGlobal("WebSocket", QuietSocket);
   vi.stubGlobal(
     "fetch",
@@ -50,6 +53,9 @@ beforeEach(() => {
         const open = [openIssue(902, "Backlog: an unpinned issue")].filter((i) => !pinned.has(i.issue.number));
         const tracked = [...pinned].map(([n, pins]) => issue(n, "", { pins, title: "Backlog: an unpinned issue" }));
         return new Response(JSON.stringify(overview({ issues: [...tracked, ...others], backlog: { issues: open, repos: [{ repo: REPO, listed_at: minutesAgo(1) }] }, layout: { positions: { ...layoutStore } } })), { status: 200 });
+      }
+      if (url === "/api/topics" && topicsStore) {
+        return new Response(JSON.stringify(topicsStore), { status: 200 });
       }
       if (url === "/api/layout" && init?.method === "DELETE") {
         const removed = { positions: layoutStore };
@@ -104,6 +110,22 @@ describe("the shell (issue #357)", () => {
     expect(within(bar).getByRole("link", { name: "Rubato" })).toHaveAttribute("href", "#/issues");
     expect(within(bar).getByTestId("live-dot")).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Account m0x6A" })).toBeInTheDocument();
+  });
+
+  it("Needs you is a third place once the server has topics, with how many wait, and leads to where each is dealt with (ADR 0093)", async () => {
+    others = [issue(7, "web", { title: "Plan together" })];
+    topicsStore = { members: ["alice", "m0x6A"], topics: [{ id: "t1", kind: "question", text: "One table or two?", options: ["One", "Two"], issue: { repo: REPO, number: 7 }, asked_by: "alice", waits_for: ["m0x6A"], at: minutesAgo(3), state: "open" }] };
+    const { container } = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Needs you (1)" }));
+    expect(location.hash).toBe("#/needs-you");
+    expect(document.title).toBe("(1) Rubato");
+    const page = await screen.findByTestId("needs-you");
+    expect(within(page).getByText("One table or two?")).toBeInTheDocument();
+    expect(container.querySelectorAll(".page button.primary")).toHaveLength(1);
+    fireEvent.click(within(page).getByRole("button", { name: "Plan together" }));
+    expect(location.hash).toContain("#/issues/m0x6A/rubato/7/room");
+    fireEvent.click(screen.getByRole("button", { name: "← needs you" }));
+    expect(location.hash).toBe("#/needs-you");
   });
 
   it("Configure workspace is in the workspace menu with one workspace too, opens as a page with the map hidden, and closes to where the person was (issue #189)", async () => {

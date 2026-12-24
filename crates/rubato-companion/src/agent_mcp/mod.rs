@@ -1,6 +1,6 @@
 //! Slice `agent_mcp`: the MCP server a session Rubato launched asks about itself (ADR 0071,
-//! plan 220 §4). Three tools on `POST /mcp` of the hook receiver: `get_assignment` and
-//! `plan_status` read, `report_status` is a signal. The caller is the launch its
+//! plan 220 §4). Five tools on `POST /mcp` of the hook receiver: `get_assignment`, `plan_status`
+//! and `team_context` read, `report_status` is a signal, `ask_question` asks the team (ADR 0093). The caller is the launch its
 //! `X-Rubato-Launch` names, after the receiver's token check (`hooks::LaunchHeader`); nothing an
 //! agent sends picks another launch.
 //!
@@ -15,6 +15,7 @@ pub mod bridge;
 mod cache;
 mod fleet;
 mod graph_tools;
+mod question;
 mod read;
 mod report;
 mod rpc;
@@ -67,6 +68,7 @@ pub struct AgentMcp {
     /// Where `leads.json` holds the lead secrets.
     state_dir: std::path::PathBuf,
     fleet_waiters: fleet::Waiters,
+    question_waiters: question::Waiters,
     /// This machine's copy of the context graph (ADR 0086); unset when local.yml keeps it off.
     graph: std::sync::OnceLock<crate::graph::Graph>,
 }
@@ -101,6 +103,7 @@ impl AgentMcp {
             orchestrator,
             state_dir,
             fleet_waiters: fleet::Waiters::default(),
+            question_waiters: question::Waiters::default(),
             graph: std::sync::OnceLock::new(),
         })
     }
@@ -108,6 +111,11 @@ impl AgentMcp {
     /// A `PlanStatus` from the server: the newest per launch answers `plan_status`.
     pub fn on_plan_status(&self, s: PlanStatus) {
         self.cache.put(s);
+    }
+
+    /// Whether the server put an agent's question to the team: its call answers (ADR 0093).
+    pub fn on_question_result(&self, r: rubato_protocol::AgentQuestionResult) {
+        question::on_result(self, r);
     }
 
     /// A `FleetResult` from the server: the lead's call waiting for it answers (ADR 0072).

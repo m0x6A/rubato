@@ -42,6 +42,20 @@ function serviceFrom(f: FormData): ServiceId | null {
   return namespace === "" ? { name } : { namespace, name };
 }
 
+/** The logins of the people who answer for the part, as typed: commas or spaces between, an @ or none (ADR 0094). */
+function peopleFrom(f: FormData): string[] {
+  return [...new Set(String(f.get("people") ?? "").split(/[\s,]+/).map((p) => p.replace(/^@/, "")).filter(Boolean))];
+}
+
+function PeopleField({ people }: { people: string[] | undefined }) {
+  return (
+    <label>
+      People to ask about it (GitHub logins, commas between)
+      <input name="people" defaultValue={(people ?? []).join(", ")} autoCapitalize="none" spellCheck={false} />
+    </label>
+  );
+}
+
 /** The two service fields, filled from `service`. Exactly as the service emits itself. */
 function ServiceFields({ service }: { service: ServiceId | null | undefined }) {
   return (
@@ -138,7 +152,7 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
     const form = e.currentTarget;
     const f = new FormData(form);
     const id = String(f.get("id") ?? "").trim();
-    const node: MapNode = compact({ id, kind: String(f.get("kind")) as NodeKind, description: blank(String(f.get("description") ?? "")), repo: blank(String(f.get("repo") ?? "")), path: blank(String(f.get("path") ?? "")), service: serviceFrom(f) });
+    const node: MapNode = compact({ id, kind: String(f.get("kind")) as NodeKind, description: blank(String(f.get("description") ?? "")), repo: blank(String(f.get("repo") ?? "")), path: blank(String(f.get("path") ?? "")), service: serviceFrom(f), people: peopleFrom(f) });
     if (await post({ op: "add_node", node }, `Part ${id} was not added`)) {
       form.reset();
       setAdding(null);
@@ -171,7 +185,7 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
     const f = new FormData(e.currentTarget);
     // An update replaces the whole part: its service is sent as the form has it, never dropped.
     // `retired` is not on the form: the part keeps it, or an edit would undo a retirement (ADR 0077).
-    const node: MapNode = compact({ id: selectedNode.id, kind: String(f.get("kind")) as NodeKind, description: blank(String(f.get("description") ?? "")), repo: blank(String(f.get("repo") ?? "")), path: blank(String(f.get("path") ?? "")), service: serviceFrom(f), retired: selectedNode.retired ?? null });
+    const node: MapNode = compact({ id: selectedNode.id, kind: String(f.get("kind")) as NodeKind, description: blank(String(f.get("description") ?? "")), repo: blank(String(f.get("repo") ?? "")), path: blank(String(f.get("path") ?? "")), service: serviceFrom(f), people: peopleFrom(f), retired: selectedNode.retired ?? null });
     await post({ op: "update_node", node }, `Part ${node.id} was not changed`);
   };
 
@@ -433,6 +447,7 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
             Path in the repository
             <input name="path" defaultValue={selectedNode.path ?? ""} />
           </label>
+          <PeopleField people={selectedNode.people} />
           <ServiceFields service={selectedNode.service} />
           <div className="draft-actions">
             <button type="submit" disabled={busy}>
@@ -524,6 +539,7 @@ export function DraftPanel({ overview, selection, onChanged, onNotice, focusAddP
               Path in the repository
               <input name="path" />
             </label>
+            <PeopleField people={undefined} />
             <ServiceFields service={partPrefill?.service} />
             <button type="submit" disabled={busy}>
               Add part

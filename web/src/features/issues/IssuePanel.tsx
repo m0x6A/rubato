@@ -4,12 +4,13 @@ import { SessionChat } from "../chat/index.ts";
 import { AgentLineView, agentLineFor } from "../companions/index.ts";
 import { PinMenu } from "../pins/index.ts";
 import { DraftSection, PlanFileNote, WhereItFits } from "../plans/index.ts";
-import { RoomSection, type VoiceHeld, roomFor, roomLimit } from "../room/index.ts";
+import { RoomSection, type VoiceHeld, roomLimit } from "../room/index.ts";
+import { AskForm, GoalLine, TopicList, useTopics } from "../topics/index.ts";
 import type { IssueDetail, IssueRef, IssueSummary, MapRef, Me, Overview, PinRequest } from "../../protocol.ts";
 import { isFinished } from "../../shared/finished.ts";
 import { BackLink } from "../../shared/BackLink.tsx";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
-import { isRetired } from "../../shared/map.ts";
+import { isRetired, partsOf, peopleOf } from "../../shared/map.ts";
 import type { IssueSection } from "../../shared/route.ts";
 import { IssueActions } from "./IssueActions.tsx";
 import { IssueDescription } from "./IssueDescription.tsx";
@@ -43,6 +44,8 @@ interface Props {
   onLaunchLead?: ((issue: IssueRef, companionId: string) => void) | undefined;
   /** Opens Companions, where a companion is paired: the way to "Start session". */
   onPairCompanion?: (() => void) | undefined;
+  /** Opens the goals (ADR 0093), from the line that names this issue's. */
+  onOpenGoals?: (() => void) | undefined;
   /** What the plan says in the map's terms, drawn by the map's own feature; shown with the plan. */
   planOnMap?: ReactNode;
 }
@@ -63,7 +66,7 @@ const SECTIONS: { id: IssueSection; label: string }[] = [
  * channel they joined stays joined until the issue closes. Pull request leads to the pull
  * request's page (issue #382), where it is read from GitHub (ADR 0034).
  */
-export function IssuePanel({ overview, me, selected, section, onSection, onClose, backLabel = "all issues", onOpenIssue, onLaunch, onPin, onUnpin, onNotice, onShowSeam, onLaunchLead, onPairCompanion, planOnMap }: Props) {
+export function IssuePanel({ overview, me, selected, section, onSection, onClose, backLabel = "all issues", onOpenIssue, onLaunch, onPin, onUnpin, onNotice, onShowSeam, onLaunchLead, onPairCompanion, onOpenGoals, planOnMap }: Props) {
   const own = ownConnectedCompanions(overview, me);
   // A lead only with the server's flag on, on a companion of yours that runs leads (ADR 0072).
   const leadOn = overview.orchestrator ? own.find((c) => c.can_lead) : undefined;
@@ -93,13 +96,19 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
   }, [acted, closedInOverview]);
 
   const finished = isFinished(selected);
-  const next = nextAction(selected, overview, me);
+  const { view } = useTopics();
+  const mine = (view?.topics ?? []).filter((t) => t.issue && issueKey(t.issue) === key);
+  // About a draft: beside the draft. The rest is talked over in the room.
+  const aboutDraft = mine.filter((t) => t.draft);
+  const questions = mine.filter((t) => !t.draft);
+  const unread = (view?.unread ?? []).filter((u) => u.room.repo === selected.issue.repo && u.room.number === selected.issue.number).reduce((n, u) => n + u.count, 0);
+  const [asking, setAsking] = useState(false);
+  const next = nextAction(selected, overview, me, mine);
   const sessions = selected.sessions ?? [];
   const pr = selected.pull_request;
-  const hasRoom = roomFor(selected) !== null;
   // `pr` is the pull request's page, not a part shown here: the overview stays under it.
   const at = SECTIONS.some((s) => s.id === section) ? section : "overview";
-  const count: Partial<Record<IssueSection, number>> = { sessions: sessions.length };
+  const count: Partial<Record<IssueSection, number>> = { sessions: sessions.length, room: unread + questions.filter((t) => t.state === "open").length };
 
   return (
     <section data-testid="issue-detail" className="issue-view">
@@ -252,6 +261,7 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
           ) : null}
           <SpendSparkline points={selected.spend_history ?? []} />
         </div>
+        <GoalLine issue={selected.issue} onOpenGoals={() => onOpenGoals?.()} />
         <h3 className="with-action">
           Pinned to
           {/* With no pin, pinning is the header's next step; here it adds another. */}
@@ -297,8 +307,9 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
       </div>
 
       <div className="issue-section" data-section="plan" hidden={at !== "plan"}>
+        <TopicList topics={aboutDraft} />
         {selected.draft && (
-          <DraftSection issue={selected} me={me} approvalsInRubato={Boolean(overview.comment_approvals_until)} onResume={own.length > 0 ? (branch) => onLaunch(selected.issue, branch) : undefined} readOnly={finished} />
+          <DraftSection issue={selected} me={me} map={overview.map.map} approvalsInRubato={Boolean(overview.comment_approvals_until)} onResume={own.length > 0 ? (branch) => onLaunch(selected.issue, branch) : undefined} readOnly={finished} />
         )}
         {(selected.plan || selected.fit) && (
           <>
@@ -320,8 +331,18 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
       </div>
 
       <div className="issue-section" data-section="room" hidden={at !== "room"}>
-        {/* The plan's room: the draft's branch, else the plan's; nothing without either (ADR 0057). */}
+        {/* What someone has to answer comes before the talk around it (ADR 0093). */}
+        <TopicList topics={questions} settled="Answered" />
+        {view && me && !finished && (asking ? <AskForm kind="question" issue={selected.issue} suggested={peopleOf(overview.map.map, partsOf(selected))} onDone={() => setAsking(false)} /> : (
+          <p className="room-ask">
+            <button type="button" data-testid="ask-question" onClick={() => setAsking(true)}>
+              Ask a question…
+            </button>
+          </p>
+        ))}
+        {/* The plan's room: the draft's branch, else the plan's; before either, the issue's own. */}
         <RoomSection
+          active={at === "room"}
           issue={selected}
           me={me}
           maxChars={roomLimit(overview)}
@@ -330,11 +351,6 @@ export function IssuePanel({ overview, me, selected, section, onSection, onClose
           onShowSeam={onShowSeam}
           onVoice={setVoice}
         />
-        {!hasRoom && (
-          <p className="muted" data-testid="no-room">
-            The room opens with the plan: once a plan has a branch, the team talks about it here.
-          </p>
-        )}
       </div>
 
       <div className="issue-section" data-section="sessions" hidden={at !== "sessions"}>

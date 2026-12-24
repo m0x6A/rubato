@@ -1,5 +1,5 @@
 //! Seam notices (ADR 0057, Q6): when this plan and another open plan or settled draft touch the
-//! same seam, Rubato posts one system notice in each room, once per pair of issue and seam.
+//! same seam, Rubato posts one system notice per seam in each room (ADR 0093; one per pair before).
 //! Agents never post uninvited. Run on every poll tick by the composition root.
 //!
 //! Which plans: the same as the overview's `SeamCollision`, grouped by the same `seam_groups`.
@@ -20,8 +20,12 @@ use uuid::Uuid;
 /// The author of Rubato's own messages.
 pub const SYSTEM_AUTHOR: &str = "rubato";
 
-fn notice_text(other: &IssueRef, other_branch: &str, seam: &str) -> String {
-    format!("This plan and {other} on {other_branch} both touch {seam}.")
+fn notice_text(other: &IssueRef, other_branch: &str, seam: &str, more: usize) -> String {
+    match more {
+        0 => format!("This plan and {other} on {other_branch} both touch {seam}."),
+        1 => format!("This plan, {other} on {other_branch} and 1 more plan touch {seam}."),
+        n => format!("This plan, {other} on {other_branch} and {n} more plans touch {seam}."),
+    }
 }
 
 /// Post the notices still missing. Returns how many were posted.
@@ -70,13 +74,24 @@ pub async fn post_seam_notices(app: &App, t: &TenantId) -> Result<usize> {
         open.iter().map(|(i, (b, p))| (i, b, p)).collect();
     keys.sort_by(|a, b| a.0.cmp(b.0));
     let groups = seam_groups(keys.iter().map(|(i, b, p)| ((*i, *b), *p)));
+    let told = store::noticed_seams(&app.db, t).await?;
     let now = app.clock.now();
     let mut posted = 0;
     let mut pairs = 0;
     for (seam, members) in groups {
         for (issue, branch) in &members {
-            for (other, other_branch) in members.iter().filter(|(o, _)| o != issue) {
-                pairs += 1;
+            let others: Vec<_> = members.iter().filter(|(o, _)| o != issue).collect();
+            pairs += others.len();
+            // One notice per seam in a room, however many plans meet there (ADR 0093): the list
+            // of them is the seam's, and it is always current there.
+            if let Some((other, other_branch)) = others.first()
+                && !told.contains(&(
+                    issue.repo.clone(),
+                    issue.number,
+                    (*branch).clone(),
+                    seam.to_owned(),
+                ))
+            {
                 let room = RoomKey {
                     repo: issue.repo.clone(),
                     number: issue.number,
@@ -86,7 +101,7 @@ pub async fn post_seam_notices(app: &App, t: &TenantId) -> Result<usize> {
                     id: Uuid::new_v4(),
                     author_kind: RoomAuthorKind::System,
                     author: SYSTEM_AUTHOR.into(),
-                    text: notice_text(other, other_branch, seam),
+                    text: notice_text(other, other_branch, seam, others.len() - 1),
                     at: now,
                     notice: Some(SeamNotice {
                         seam: seam.to_owned(),
@@ -96,6 +111,7 @@ pub async fn post_seam_notices(app: &App, t: &TenantId) -> Result<usize> {
                     addressed: vec![],
                     turn_id: None,
                     spoken: false,
+                    before_plan: false,
                 };
                 if store::insert(&app.db, t, &room, &m).await? {
                     posted += 1;

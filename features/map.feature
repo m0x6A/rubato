@@ -181,3 +181,9 @@ Feature: The system map
     When a person selects or points at a part or a seam
     Then the flows of its seams say what they carry
     And a plan's flows and a scenario's step are always said
+
+  @map.people-of-a-part
+  Scenario: A part says who to ask
+    Given a map whose part names its people
+    When a person selects the part
+    Then the inspector says who to ask about it

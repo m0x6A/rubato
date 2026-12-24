@@ -189,6 +189,10 @@
         "author_kind": {
           "$ref": "#/$defs/RoomAuthorKind"
         },
+        "before_plan": {
+          "description": "Said in the issue's room before it had a plan (ADR 0093), shown first in the plan's.",
+          "type": "boolean"
+        },
         "id": {
           "type": "string",
           "format": "uuid"

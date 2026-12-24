@@ -1,0 +1,15 @@
+{
+  "seq": 5,
+  "sent_at": "2026-12-23T12:05:00Z",
+  "message": {
+    "type": "plan_status",
+    "launch_id": "9b2e4d1a-3c5f-4e6a-9b7c-8d9e0f1a2b3c",
+    "as_of": "2026-12-23T12:05:00Z",
+    "team": {
+      "goals": [{ "goal": "Plan as a team, not one by one", "why": "Two plans keep meeting on the same seam." }],
+      "talk": [{ "author": "m0x6A", "text": "Start from the envelope, not the screens." }],
+      "answers": [{ "question": "Does the companion or the server own the retry?", "answer": "The companion", "by": "m0x6A" }],
+      "agreements": [{ "seam": "companion-server", "text": "A replayed envelope is taken once.", "agreed_by": ["m0x6A"] }]
+    }
+  }
+}

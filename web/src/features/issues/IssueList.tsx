@@ -1,4 +1,5 @@
 import { PinMenu } from "../pins/index.ts";
+import { Goals, goalsOf, useTopics } from "../topics/index.ts";
 import { QueueMenu } from "../queue/index.ts";
 import type { IssueRef, IssueSummary, MapRef, Me, Overview } from "../../protocol.ts";
 import { setIssueDrag } from "../../shared/dnd.ts";
@@ -54,6 +55,7 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
   const open = allOpen.filter(pinnedHere).sort((a, b) => ORDER.indexOf(a.progress.state) - ORDER.indexOf(b.progress.state) || a.issue.number - b.issue.number);
   const done = finishedIssues(overview).filter(pinnedHere);
   const issues = list === "done" ? done : open;
+  const { view: topics } = useTopics();
   const what = selection ? `${selection.kind === "seam" ? "seam" : "part"} ${selection.id}` : "";
   const segment = (which: Which, label: string, n: number) => (
     <button type="button" className={list === which ? "active" : ""} aria-pressed={list === which} data-testid={`issues-view-${which}`} onClick={() => onList(which)}>
@@ -63,7 +65,7 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
 
   return (
     <section data-testid="issue-list">
-      {selection && list !== "not-pinned" && (
+      {selection && list !== "not-pinned" && list !== "goals" && (
         <p data-testid="map-filter">
           <span className="muted">pinned to {selection.kind === "seam" ? "seam" : "part"}</span> <strong>{selection.id}</strong> <button onClick={onClearSelection}>show all</button>
         </p>
@@ -73,14 +75,17 @@ export function IssueList({ overview, me, list, onList, selection, onClearSelect
           {segment("open", "Open", open.length)}
           {segment("not-pinned", "Not pinned", notPinned(overview))}
           {segment("done", "Done", done.length)}
+          {topics && segment("goals", "Goals", goalsOf(topics.topics).length)}
         </div>
-        {onNew && (
+        {onNew && list !== "goals" && (
           <button type="button" className="new-issue-start" data-testid="new-issue-start" onClick={onNew}>
             New issue…
           </button>
         )}
       </div>
-      {list === "not-pinned" ? (
+      {list === "goals" ? (
+        <Goals overview={overview} onOpen={onOpen} />
+      ) : list === "not-pinned" ? (
         <Backlog backlog={overview.backlog} map={overview.map.map} onPin={onPin} lanes={lanes} queue={overview.queue ?? []} onQueue={onQueue} listedAbove={new Set(allOpen.map((i) => issueKey(i.issue)))} onNotice={onNotice} />
       ) : (
         <ul className="plain" data-testid={list === "done" ? "issues-done" : "issues-open"}>

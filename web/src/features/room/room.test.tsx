@@ -41,19 +41,31 @@ function serve(room: () => RoomView | Response, post: (body: Record<string, unkn
 const log = () => screen.getByRole("list", { name: "Messages in the room" });
 const box = () => screen.getByLabelText("Message to the room");
 
-describe("which room an issue has (ADR 0057)", () => {
-  it("the draft's branch first, else the plan's branch, else none", () => {
+describe("which room an issue has (ADR 0057, ADR 0093)", () => {
+  it("the draft's branch first, else the plan's branch, else the issue's own", () => {
     expect(roomFor(drafted({ plan: { issue: { repo: REPO, number: 122 }, path: "docs/plans/122.md", affected_parts: [], git_ref: "issue/122-old" } }))).toEqual({ repo: REPO, number: 122, branch: BRANCH });
     expect(roomFor(issue(122, "web", { plan: { issue: { repo: REPO, number: 122 }, path: "docs/plans/122.md", affected_parts: [], git_ref: "issue/122-old" } }))).toEqual({ repo: REPO, number: 122, branch: "issue/122-old" });
-    expect(roomFor(issue(122, "web"))).toBeNull();
-    expect(roomFor(issue(122, "web", { plan: { issue: { repo: REPO, number: 122 }, path: "docs/plans/122.md", affected_parts: [] } }))).toBeNull();
+    expect(roomFor(issue(122, "web"))).toEqual({ repo: REPO, number: 122, branch: "" });
+    expect(roomFor(issue(122, "web", { plan: { issue: { repo: REPO, number: 122 }, path: "docs/plans/122.md", affected_parts: [] } }))).toEqual({ repo: REPO, number: 122, branch: "" });
   });
 
-  it("no room, and nothing read, for an issue with neither draft nor plan", () => {
-    const fetch = vi.spyOn(globalThis, "fetch");
-    const { container } = render(<RoomSection issue={issue(122, "web")} me={me} maxChars={ROOM_MAX_CHARS} />);
-    expect(container).toBeEmptyDOMElement();
-    expect(fetch).not.toHaveBeenCalled();
+  it("the issue's own room is read when someone goes to it, not before, and has no voice or agents to call", async () => {
+    const { gets, posts } = serve(() => view([], ""));
+    const at = (active: boolean) => <RoomSection issue={issue(122, "web")} me={{ ...me, voice: { listen: true, speak: true } as never }} maxChars={ROOM_MAX_CHARS} active={active} />;
+    const { rerender } = render(at(false));
+    expect(screen.queryByTestId("room")).toBeNull();
+    expect(gets()).toHaveLength(0);
+    rerender(at(true));
+    expect(await screen.findByText(/Think out loud here before there is a plan/)).toBeInTheDocument();
+    expect(gets()[0]?.[0]).toBe(`/api/room?repo=${encodeURIComponent(REPO)}&number=122&branch=`);
+    expect(screen.queryByTestId("room-voice")).toBeNull();
+    fireEvent.change(box(), { target: { value: "should this be two issues?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(JSON.parse(posts()[0]?.[1]?.body as string)).toEqual({ repo: REPO, number: 122, branch: "", text: "should this be two issues?" });
+    // Looking at another part of the issue keeps the room, and what was typed in it.
+    rerender(at(false));
+    expect(screen.getByTestId("room")).toBeInTheDocument();
   });
 
   it("the length limit comes from the overview's limits when it carries them, else 8000", () => {
@@ -77,24 +89,31 @@ describe("the room's messages, for the whole team", () => {
     expect(items[0]?.querySelector("time")).toHaveAttribute("datetime", now);
   });
 
-  it("a system seam notice reads as Rubato's and links the other issue and the seam", async () => {
+  it("seam notices are one line above the talk; opened, each links the other issue and the seam", async () => {
     const notice = message("n1", { author: "rubato", author_kind: "system", text: "This plan and m0x6A/rubato#80 both touch seam web-server.", notice: { seam: "web-server", other: { repo: REPO, number: 80 }, other_branch: "issue/80-plans" } });
-    serve(() => view([notice, message("n2", { author: "rubato", author_kind: "system", text: "again", notice: { seam: "companion-server", other: { repo: "acme/pantry", number: 7 }, other_branch: "issue/7-x" } })]));
+    const second = message("n2", { author: "rubato", author_kind: "system", text: "again", notice: { seam: "companion-server", other: { repo: "acme/pantry", number: 7 }, other_branch: "issue/7-x" } });
+    serve(() => view([notice, message("m1"), second]));
     const onOpenIssue = vi.fn();
     const onShowSeam = vi.fn();
     render(<RoomSection issue={drafted()} me={me} maxChars={ROOM_MAX_CHARS} onOpenIssue={onOpenIssue} canOpen={(i) => i.number === 80} onShowSeam={onShowSeam} />);
-    const item = (await screen.findByText(/both touch seam web-server/)).closest("li") as HTMLElement;
-    expect(item).toHaveClass("system");
-    expect(item.querySelector(".room-author")?.textContent).toBe("Rubato");
-    expect(item).toHaveTextContent("notice");
+    const fold = await screen.findByTestId("room-notices");
+    expect(fold.querySelector("summary")).toHaveTextContent("2 seams shared with other plans");
+    expect(within(log()).getAllByRole("listitem")).toHaveLength(1);
+    const item = screen.getByTestId("room-message-n1");
     fireEvent.click(within(item).getByRole("button", { name: "m0x6A/rubato#80" }));
     expect(onOpenIssue).toHaveBeenCalledWith({ repo: REPO, number: 80 });
     fireEvent.click(within(item).getByRole("button", { name: "seam web-server" }));
     expect(onShowSeam).toHaveBeenCalledWith("web-server");
     expect(item).toHaveTextContent("issue/80-plans");
     // An issue this page does not track links to GitHub instead.
-    const other = screen.getByText("again").closest("li") as HTMLElement;
-    expect(within(other).getByRole("link", { name: "acme/pantry#7" })).toHaveAttribute("href", "https://github.com/acme/pantry/issues/7");
+    expect(within(screen.getByTestId("room-message-n2")).getByRole("link", { name: "acme/pantry#7" })).toHaveAttribute("href", "https://github.com/acme/pantry/issues/7");
+  });
+
+  it("says where the plan starts, after what was said on the issue before it", async () => {
+    serve(() => view([message("m1", { before_plan: true }), message("m2", { before_plan: true }), message("m3")]));
+    render(<RoomSection issue={drafted()} me={me} maxChars={ROOM_MAX_CHARS} />);
+    await screen.findByText("text m3");
+    expect(within(log()).getAllByRole("listitem").map((li) => li.querySelector(".room-text")?.textContent ?? li.textContent)).toEqual(["text m1", "text m2", "The plan starts here", "text m3"]);
   });
 
   it("keeps an agent's message apart from a person's", async () => {
@@ -117,7 +136,7 @@ describe("the room's messages, for the whole team", () => {
     vi.restoreAllMocks();
     serve(() => json({ reason: "no_plan" }, 404));
     render(<RoomSection issue={drafted()} me={me} maxChars={ROOM_MAX_CHARS} />);
-    expect(await screen.findByText("The room could not be read: This branch has no plan or draft, so it has no room (no_plan)")).toBeInTheDocument();
+    expect(await screen.findByText("The room could not be read: Rubato does not know this issue, or this branch has no plan (no_plan)")).toBeInTheDocument();
   });
 });
 

@@ -127,6 +127,19 @@
           ]
         },
         {
+          "description": "`GET` `topic::routes::TOPICS`: a topic changed, or a room has something new to read.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "topics"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
           "description": "`GET` `room::routes::ROOM` for this plan's room (ADR 0057).",
           "type": "object",
           "properties": {

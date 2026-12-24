@@ -137,6 +137,10 @@ pub struct MapNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(pattern(RETIRED_PATTERN))]
     pub retired: Option<String>,
+    /// GitHub logins of the people who answer for this part (ADR 0094): who a question about it
+    /// is put to, and who a plan that touches it should be shown to. Rubato never blocks on them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
 }
 
 impl MapNode {
@@ -693,6 +697,7 @@ mod tests {
 
     fn node(id: &str) -> MapNode {
         MapNode {
+            people: vec![],
             id: id.into(),
             kind: NodeKind::Context,
             repo: None,

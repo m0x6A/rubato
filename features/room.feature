@@ -18,3 +18,9 @@ Feature: A plan's room
     Given a request to call a person's agent into the room
     When the owner accepts it
     Then their agent is in the room
+
+  @room.before-there-is-a-plan
+  Scenario: The team talks about an issue before there is a plan
+    Given an issue with no plan
+    When people write in the issue's room
+    Then each sees the other's messages, and what they have not read waits for them

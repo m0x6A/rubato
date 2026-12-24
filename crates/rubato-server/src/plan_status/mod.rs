@@ -5,17 +5,19 @@
 //!
 //! Driven by the composition root only: on every poll tick with the overviews `refresh` built,
 //! and right after a companion is welcomed (the kernel's broadcast), from the last tick's
-//! statuses. Names `launch` (which companion a launch went to, and its workspace). Named by
+//! statuses, and when a topic or a room changed, the team's part alone. Names `launch` (which companion a launch went to, and its
+//! workspace) and `topics` (what the team settled around the issue, ADR 0093). Named by
 //! nobody but the composition root: `overview` names `companion_link`, so `companion_link` may
 //! not name this slice. Owns no table; its state is in memory (`App::slots`).
 
 use crate::kernel::state::App;
-use crate::launch;
+use crate::{launch, topics};
 use chrono::{DateTime, Utc};
 use opentelemetry::KeyValue;
 use rubato_protocol::otel::attr;
 use rubato_protocol::{
-    BranchStatus, DraftStatus, IssueSummary, PlanStatus, ServerMessage, SessionStatus, capability,
+    BranchStatus, DraftStatus, IssueSummary, PlanStatus, ServerMessage, SessionStatus, TeamContext,
+    capability,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -52,6 +54,7 @@ pub fn derive(
         carries_approval: p.approval.is_some(),
     });
     PlanStatus {
+        team: None,
         launch_id,
         as_of: now,
         draft,
@@ -95,6 +98,25 @@ fn takers(app: &App) -> Vec<(Uuid, Uuid)> {
         .collect()
 }
 
+/// What the team settled around the launch's issue, for a companion that takes it (ADR 0093).
+async fn team(
+    app: &App,
+    companion: Uuid,
+    launch_id: Uuid,
+    target: &launch::LaunchTarget,
+) -> Option<TeamContext> {
+    if !app.announced(companion, capability::TOPICS) {
+        return None;
+    }
+    let ws = launch::ws_key(app, target)?;
+    topics::team_context(app, &ws, &target.issue, &target.user, target.launched_at)
+        .await
+        .inspect_err(|e| {
+            tracing::warn!(rubato.launch_id = %launch_id, error = %format!("{e:#}"), "team context not derived");
+        })
+        .ok()
+}
+
 /// Every poll tick: derive each live launch's status from its own workspace's overview and send
 /// what changed since the last one sent on that companion's socket (`welcome` for a socket not
 /// sent on yet, `change` otherwise).
@@ -126,7 +148,8 @@ pub async fn on_tick(app: &App, built: &[(crate::kernel::tenancy::WsKey, Vec<Iss
                 count(app, "change", "no_summary");
                 continue;
             };
-            let st = derive(summary, l, s.branch.as_deref(), now);
+            let mut st = derive(summary, l, s.branch.as_deref(), now);
+            st.team = team(app, *c, l, &target).await;
             derived.insert(l, (*c, st.clone()));
             let mut sent = pushes.sent.lock().unwrap();
             let first = !sent.contains_key(&(*c, *conn));
@@ -151,6 +174,53 @@ pub async fn on_tick(app: &App, built: &[(crate::kernel::tenancy::WsKey, Vec<Iss
         .lock()
         .unwrap()
         .retain(|k, _| current.contains(k));
+}
+
+/// Right after a topic or a room changed: the team's context of each launch it changed for, with
+/// the plan as the last tick found it. An agent told that its question is answered reads the
+/// answer at once, not a tick later. The next tick corrects anything this missed.
+pub async fn on_topics(app: &App) {
+    let pushes = app.slots.get::<Pushes>();
+    let known: Vec<(Uuid, Uuid)> = pushes
+        .derived
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, (c, _))| app.announced(*c, capability::TOPICS))
+        .map(|(l, (c, _))| (*l, *c))
+        .collect();
+    for (l, c) in known {
+        let Some(conn) = app.companion_conn(c) else {
+            continue;
+        };
+        let target = match launch::acting_target(app, l).await {
+            Ok(Some(t)) if t.companion_id == c => t,
+            Ok(_) => continue,
+            Err(e) => {
+                tracing::warn!(rubato.launch_id = %l, error = %format!("{e:#}"), "team context not derived");
+                continue;
+            }
+        };
+        let Some(now) = team(app, c, l, &target).await else {
+            continue;
+        };
+        // A tick may have derived a newer plan meanwhile: only the team's part is replaced.
+        let st = {
+            let mut derived = pushes.derived.lock().unwrap();
+            let Some((_, st)) = derived.get_mut(&l) else {
+                continue;
+            };
+            if st.team.as_ref() == Some(&now) {
+                continue;
+            }
+            st.team = Some(now);
+            st.clone()
+        };
+        if send(app, c, st.clone(), "topics") {
+            let mut sent = pushes.sent.lock().unwrap();
+            sent.entry((c, conn)).or_default().insert(l, st);
+        }
+    }
 }
 
 /// Right after a companion is welcomed: its live launches' last derived statuses on its new

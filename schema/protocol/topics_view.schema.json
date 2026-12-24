@@ -1,0 +1,475 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TopicsView",
+  "description": "The workspace's topics, and what else waits for the person asking (`GET` `routes::TOPICS`).",
+  "type": "object",
+  "properties": {
+    "calls": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WaitingCall"
+      }
+    },
+    "members": {
+      "description": "The team, to ask by name.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "topics": {
+      "description": "Every open topic, and the settled and withdrawn ones of the last 90 days, newest first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Topic"
+      }
+    },
+    "unread": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UnreadRoom"
+      }
+    }
+  },
+  "required": [
+    "topics",
+    "members"
+  ],
+  "$defs": {
+    "IssueRef": {
+      "description": "A GitHub issue, addressed as `owner/name#number`.",
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "Issue number within the repository.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "repo": {
+          "description": "Repository in `owner/name` form.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ]
+    },
+    "RequestState": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "accepted",
+        "declined",
+        "withdrawn"
+      ]
+    },
+    "RoomKey": {
+      "description": "Which room: the query of `GET` `routes::ROOM`, and the key of a post.",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "branch"
+      ]
+    },
+    "RoomRequest": {
+      "description": "A teammate's request to call someone else's agent in, pending until the owner answers.",
+      "type": "object",
+      "properties": {
+        "answered_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "launch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "requested_by": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/RequestState"
+        }
+      },
+      "required": [
+        "id",
+        "owner",
+        "launch_id",
+        "requested_by",
+        "at",
+        "state"
+      ]
+    },
+    "Topic": {
+      "type": "object",
+      "properties": {
+        "agreed": {
+          "description": "Who has agreed to an agreement's wording as it is now.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asked_by": {
+          "type": "string"
+        },
+        "asked_of": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopicDraft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "issue": {
+          "description": "The issue it is about; a goal and an agreement have none of their own.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IssueRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issues": {
+          "description": "The issues of a goal, or those whose plans an agreement binds.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IssueRef"
+          }
+        },
+        "kind": {
+          "$ref": "#/$defs/TopicKind"
+        },
+        "launch_id": {
+          "description": "The launch whose agent asked, for its owner `asked_by`; absent when a person asked.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "made_at": {
+          "description": "When the draft's owner said the changes are made.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopicOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "part": {
+          "description": "The seam of an agreement, or the part or seam a question is about.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pass_by": {
+          "description": "Who may pass it on to their agent, while that has not been done.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "passed_at": {
+          "description": "When the agent's owner passed the outcome, or the changes, on to their agent.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "passed_rev": {
+          "description": "The draft's newest revision when changes were passed on: a later one may hold them.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TopicReply"
+          }
+        },
+        "state": {
+          "$ref": "#/$defs/TopicState"
+        },
+        "text": {
+          "description": "The question, what to change, the seam's wording, or the goal's name.",
+          "type": "string"
+        },
+        "to_check": {
+          "description": "For changes: the owner says they are made, or the draft moved on after they were passed\non, so whoever asked looks again. A revision from before that answers nobody.",
+          "type": "boolean"
+        },
+        "waits_for": {
+          "description": "Who it waits for now ([`waits_for`]); empty when it waits for nobody.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "why": {
+          "description": "Why it is asked, or why the goal is worth it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text",
+        "asked_by",
+        "at",
+        "state"
+      ]
+    },
+    "TopicDraft": {
+      "description": "The place in a draft a topic is about.",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "quote": {
+          "description": "The words it is about, as they were in that revision.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rev": {
+          "description": "The revision the person was reading.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "section": {
+          "description": "The heading of the plan it is about; absent for the whole plan.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "branch",
+        "rev"
+      ]
+    },
+    "TopicKind": {
+      "oneOf": [
+        {
+          "description": "Something a person or an agent needs answered, with options when there are some.",
+          "type": "string",
+          "const": "question"
+        },
+        {
+          "description": "A person asks the draft's owner to change it before it is approved.",
+          "type": "string",
+          "const": "changes"
+        },
+        {
+          "description": "A person asks named people to look at a draft.",
+          "type": "string",
+          "const": "review"
+        },
+        {
+          "description": "The wording two or more plans hold to on one seam, agreed by name.",
+          "type": "string",
+          "const": "agreement"
+        },
+        {
+          "description": "Why a group of issues exists. It waits for nobody.",
+          "type": "string",
+          "const": "goal"
+        }
+      ]
+    },
+    "TopicOutcome": {
+      "description": "How a topic ended.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "by": {
+          "type": "string"
+        },
+        "option": {
+          "description": "The option chosen, one of `Topic.options`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "by",
+        "at"
+      ]
+    },
+    "TopicReply": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "author": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "author",
+        "text",
+        "at"
+      ]
+    },
+    "TopicState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "open"
+          ]
+        },
+        {
+          "description": "Answered, looked at, agreed or reached.",
+          "type": "string",
+          "const": "settled"
+        },
+        {
+          "description": "Taken back by whoever raised it.",
+          "type": "string",
+          "const": "withdrawn"
+        }
+      ]
+    },
+    "UnreadRoom": {
+      "description": "Messages in a room since the person last read it.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "last_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_author": {
+          "type": "string"
+        },
+        "room": {
+          "$ref": "#/$defs/RoomKey"
+        }
+      },
+      "required": [
+        "room",
+        "count",
+        "last_author",
+        "last_at"
+      ]
+    },
+    "WaitingCall": {
+      "description": "A teammate's request to call your agent into a room, with the room.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/RoomRequest"
+        },
+        "room": {
+          "$ref": "#/$defs/RoomKey"
+        }
+      },
+      "required": [
+        "room",
+        "request"
+      ]
+    }
+  }
+}

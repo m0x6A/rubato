@@ -2600,6 +2600,66 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 132,
+      "title": "Topics by kind and act",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 215
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "What people and agents work out together (ADR 0093), per hour: questions, changes asked of a draft, requests to look, agreements on a seam and goals, by what was done (raise, reply, answer, agree, reword, done, pass_on, withdraw). Many raised and none answered is a team that is asked and does not see it. The info line 'topic' carries rubato.topic.id and the login; a refusal is counted on Web writes rejected with its reason.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (rubato_topic_kind, rubato_topic_act) (increase(rubato_topics_total[1h]))",
+          "legendFormat": "{{rubato_topic_kind}} {{rubato_topic_act}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 133,
+      "title": "Oldest question of a live agent",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 215
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Seconds the oldest open question of a launched session that is still alive has waited (ADR 0093). Its session stands still until someone answers on Needs you or in the issue's room. Alert AgentQuestionWaiting fires past 4 hours. 0 means none waits.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(rubato_topics_oldest_agent_question)",
+          "legendFormat": "oldest"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {}
     }
   ]
 }

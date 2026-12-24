@@ -115,6 +115,7 @@ mod tests {
 
     fn node(id: &str) -> MapNode {
         MapNode {
+            people: vec![],
             id: id.into(),
             kind: NodeKind::Context,
             repo: None,

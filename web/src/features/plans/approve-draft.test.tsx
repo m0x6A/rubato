@@ -4,6 +4,7 @@ import { issue, realMap } from "../../../test/fixtures.ts";
 import type { ApprovalState, DraftApproveRequest, DraftSummary, IssueSummary, LaunchLog, Me, SessionLogEntry, SessionState } from "../../protocol.ts";
 import { draftLaunches, newestOfKind, summaryText } from "./ApproveDraft.tsx";
 import { ReviewPage, reviewLaunches, reviewsOf } from "./ReviewPage.tsx";
+import { TopicsContext } from "../topics/index.ts";
 import { DraftSection, WhereItFits } from "./index.ts";
 
 afterEach(() => {
@@ -140,6 +141,35 @@ describe("approve a draft in Rubato (ADR 0054)", () => {
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
     expect(screen.getByTestId("approve-why")).toHaveTextContent("The plan links files that are not written yet.");
     expect(posted).toEqual([]);
+  });
+
+  it("changes asked for and not settled are said at the approval, and going past them is on the button (ADR 0093)", async () => {
+    const { posted } = serve();
+    const changes = { id: "c1", kind: "changes" as const, text: "Say who is woken", issue: { repo: "m0x6A/rubato", number: 122 }, draft: { branch: BRANCH, rev: 3, section: "O-rows" }, asked_by: "carol", waits_for: ["alice"], at: now, state: "open" as const };
+    const at = (topics: (typeof changes)[]) => (
+      <TopicsContext.Provider value={{ view: { topics, members: ["alice", "bob", "carol"] }, me: bob, raise: vi.fn(), act: vi.fn() }}>
+        <DraftSection issue={drafted()} me={bob} approvalsInRubato />
+      </TopicsContext.Provider>
+    );
+    const { rerender } = render(at([]));
+    const f = await form();
+    await waitFor(() => expect(summaryBox()).not.toBeDisabled());
+    expect(within(f).getByRole("button", { name: "Approve" })).toHaveClass("primary");
+    rerender(at([changes]));
+    expect(screen.getByTestId("changes-open")).toHaveTextContent("carol asked for changes, and they are not settled.");
+    expect(within(f).getByRole("button", { name: "Approve anyway" })).not.toHaveClass("primary");
+    fireEvent.click(within(f).getByRole("button", { name: "Approve anyway" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ rev: 3, over_changes: ["c1"] });
+  });
+
+  it("someone who asked meanwhile stops the approval, in words", async () => {
+    serve(() => json({ reason: "changes_asked", asked_by: ["carol"] }, 409));
+    render(<DraftSection issue={drafted()} me={bob} approvalsInRubato />);
+    await form();
+    await waitFor(() => expect(summaryBox()).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText("Someone just asked for changes; read them, then approve (changes_asked)");
   });
 
   it("shows the approval instead of the form once this revision is approved in Rubato", async () => {

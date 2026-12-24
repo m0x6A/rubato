@@ -1924,6 +1924,7 @@ mod cross_workspace_tests {
             nodes: nodes
                 .iter()
                 .map(|(id, repo)| MapNode {
+                    people: vec![],
                     id: (*id).into(),
                     kind: NodeKind::Context,
                     repo: Some((*repo).into()),

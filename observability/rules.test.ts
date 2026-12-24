@@ -112,6 +112,12 @@ const mutants: Mutant[] = [
     caughtBy: "alertname: HeadlessTurnsKilled, time: 4m",
   },
   {
+    why: "#400: a question may wait an afternoon; AgentQuestionWaiting is past four hours, not two",
+    from: "max(rubato_topics_oldest_agent_question) > 14400",
+    to: "max(rubato_topics_oldest_agent_question) > 7200",
+    caughtBy: "alertname: AgentQuestionWaiting, time: 20m",
+  },
+  {
     why: "#345: only a refusal for another tenant's repository is TenantCrossAccess; an unknown tenant is not",
     from: 'rubato_web_rejected_total{rubato_reason="other_tenant"}',
     to: 'rubato_web_rejected_total{rubato_reason=~".+"}',

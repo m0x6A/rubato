@@ -53,6 +53,7 @@ export const IMPORT_REFUSAL: Record<string, string> = {
 export const DRAFT_APPROVE_REFUSAL: Record<string, string> = {
   cutover_unset: "Approval in Rubato is not switched on on this server yet",
   no_draft: "There is no draft on that branch",
+  changes_asked: "Someone just asked for changes; read them, then approve",
   not_latest: "A newer revision arrived since you looked; read it, then approve",
   not_settled: "The session is still working on the draft; approve when it waits for input",
   bundle_incomplete: "The plan links files that are not written yet",

@@ -20,7 +20,7 @@ export interface MapSummary {
   map_file: string;
   map_version: string;
   name: string;
-  nodes: { id: string; kind: string; repo?: string; description?: string }[];
+  nodes: { id: string; kind: string; repo?: string; description?: string; people?: string[] }[];
   seams: { id: string; from: string; to: string; owner: string; carries?: string; description?: string; flows?: { kind: string; from: string; to: string; carries: string }[] }[];
   scenarios: { id: string; name: string; description?: string; steps: { seam: string; from: string; to: string; kind: string; carries: string; says?: string }[] }[];
   /** Retired ids (ADR 0077): still declared, so merged plans check, but never ids to name now. */
@@ -49,6 +49,9 @@ export async function summarize(ws: Workspace, cwd: string, m: MapClone = ws.map
       }
       if (n.description) {
         out.description = n.description;
+      }
+      if (n.people?.length) {
+        out.people = n.people;
       }
       return out;
     }),
@@ -108,7 +111,7 @@ export function render(s: MapSummary): string {
     `${s.nodes.length} nodes, ${s.seams.length} seams, ${s.retired.length} retired`,
     "",
     "## Nodes (use these ids, invent none)",
-    ...s.nodes.map((n) => `- ${n.id} [${n.kind}]${n.repo ? ` ${n.repo}` : ""}${n.description ? ` — ${n.description}` : ""}`),
+    ...s.nodes.map((n) => `- ${n.id} [${n.kind}]${n.repo ? ` ${n.repo}` : ""}${n.description ? ` — ${n.description}` : ""}${n.people?.length ? ` (people: ${n.people.join(", ")})` : ""}`),
     "",
     "## Seams (each one you touch needs an O-row)",
     ...s.seams.flatMap((x) => [

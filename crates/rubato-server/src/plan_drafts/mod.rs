@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 pub use handlers::{draft, revision};
 pub use intake::on_draft;
-pub use store::{DraftRow, RevisionRow};
+pub use store::{DraftRow, RevisionRow, newest_revisions};
 
 /// The draft on `branch` of `issue`, with its newest revision (files included) when it has one:
 /// the version an approval names (ADR 0054).

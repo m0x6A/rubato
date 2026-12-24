@@ -14,15 +14,29 @@ pub fn looks_like_agent(command: &str) -> bool {
 impl Registry {
     /// Pane metadata from tmux. New agent panes appear as `Scraped`/`Unknown`; vanished panes end.
     pub fn apply_panes(&mut self, panes: &[Pane], now: DateTime<Utc>) {
-        self.apply_panes_with(panes, &Default::default(), now)
+        let known = self.pane_ids();
+        self.apply_panes_with(panes, &Default::default(), &known, now)
+    }
+
+    /// The panes of the sessions that have not ended: read before tmux is asked, for
+    /// [`Self::apply_panes_with`].
+    pub fn pane_ids(&self) -> std::collections::HashSet<String> {
+        self.entries
+            .iter()
+            .filter(|e| !e.ended)
+            .filter_map(|e| e.pane_id.clone())
+            .collect()
     }
 
     /// As [`Self::apply_panes`], with the panes whose process tree runs Claude Code under a
-    /// wrapper (`kernel::ps`) counted as agent panes too.
+    /// wrapper (`kernel::ps`) counted as agent panes too. `known` is [`Self::pane_ids`] from
+    /// before `panes` was read: the registry is not locked while tmux answers, so a launch may
+    /// have recorded a pane the list is too old to hold, and that one has not vanished (#400).
     pub fn apply_panes_with(
         &mut self,
         panes: &[Pane],
         wrapped: &std::collections::HashSet<String>,
+        known: &std::collections::HashSet<String>,
         now: DateTime<Utc>,
     ) {
         let agent_panes: Vec<&Pane> = panes
@@ -90,6 +104,7 @@ impl Registry {
         for e in &mut self.entries {
             if let Some(pid) = &e.pane_id
                 && !live.contains(pid.as_str())
+                && known.contains(pid)
                 && !e.ended
             {
                 e.status = SessionStatus::Ended;

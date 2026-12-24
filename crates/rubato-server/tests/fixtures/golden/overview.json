@@ -485,13 +485,13 @@
           "description": "Each companion reports what its sessions are doing, and receives launch commands and messages for its own user's sessions only. The companion always dials out.",
           "flows": [
             {
-              "carries": "SessionState snapshots, HookEvent (trimmed; the prompt and last reply of launched sessions), Heartbeat, StaleSession, LaunchResult, CapHit, SessionMessageResult, plan draft bundles, RoomReply, capabilities, AgentReport (what a launched agent says it is doing, ADR 0071), FleetRequest from a person's own lead launch behind the orchestrator flag (ADR 0072); each envelope may carry the W3C trace context of its send (ADR 0081)",
+              "carries": "SessionState snapshots, HookEvent (trimmed; the prompt and last reply of launched sessions), Heartbeat, StaleSession, LaunchResult, CapHit, SessionMessageResult, plan draft bundles, RoomReply, capabilities, AgentReport (what a launched agent says it is doing, ADR 0071), AgentQuestion (what it asks the team, ADR 0093), FleetRequest from a person's own lead launch behind the orchestrator flag (ADR 0072); each envelope may carry the W3C trace context of its send (ADR 0081)",
               "from": "rubato-companion",
               "kind": "data",
               "to": "rubato-server"
             },
             {
-              "carries": "PlanStatus of each session the paired user launched, for its MCP answers (ADR 0071); FleetResult to a lead's request (ADR 0072)",
+              "carries": "PlanStatus of each session the paired user launched, for its MCP answers (ADR 0071), with what the team settled around its issue: goals, answers passed on, agreements, the talk before the plan, and whether an AgentQuestion was taken (ADR 0093); FleetResult to a lead's request (ADR 0072)",
               "from": "rubato-server",
               "kind": "data",
               "to": "rubato-companion"
@@ -626,23 +626,23 @@
           "to": "claude-code"
         },
         {
-          "carries": "MCP over loopback HTTP (POST /mcp on the hook receiver, the hook token from a 0600 mcp.json, X-Rubato-Launch): get_assignment, report_status, plan_status; for a person's lead launch behind the orchestrator flag, fleet_list, fleet_launch, fleet_message, fleet_stop with its X-Rubato-Lead secret (ADR 0072); behind the context graph flag, the read-only graph_status, graph_search, graph_node, graph_related and graph_context, also on POST /mcp/read with no launch id for a session started by hand, through rubato-companion mcp over stdio (ADR 0086)",
+          "carries": "MCP over loopback HTTP (POST /mcp on the hook receiver, the hook token from a 0600 mcp.json, X-Rubato-Launch): get_assignment, report_status, plan_status, team_context, ask_question (ADR 0093); for a person's lead launch behind the orchestrator flag, fleet_list, fleet_launch, fleet_message, fleet_stop with its X-Rubato-Lead secret (ADR 0072); behind the context graph flag, the read-only graph_status, graph_search, graph_node, graph_related and graph_context, also on POST /mcp/read with no launch id for a session started by hand, through rubato-companion mcp over stdio (ADR 0086)",
           "description": "A session Rubato launched asks its own companion what it is assigned to and where its plan stands, and says what it is doing. What it says is a signal with a last-seen time, never a progress state; hooks stay the evidence (ADR 0071).",
           "flows": [
             {
-              "carries": "get_assignment and plan_status calls, with the launch id the companion wrote into mcp.json; a lead's fleet calls with its secret (ADR 0072)",
+              "carries": "get_assignment, plan_status and team_context calls, with the launch id the companion wrote into mcp.json; a lead's fleet calls with its secret (ADR 0072)",
               "from": "claude-code",
               "kind": "control",
               "to": "rubato-companion"
             },
             {
-              "carries": "report_status: one line of what the agent is doing and the map parts it is on",
+              "carries": "report_status: one line of what the agent is doing and the map parts it is on; ask_question: one question for the team, with answers to choose from (ADR 0093)",
               "from": "claude-code",
               "kind": "data",
               "to": "rubato-companion"
             },
             {
-              "carries": "the assignment (repo, issue, branch, map parts, plan path, caps) and the plan status Rubato last sent, with its age; refusals with a reason; to a lead, its fleet and the server's answers, or pending (ADR 0072)",
+              "carries": "the assignment (repo, issue, branch, map parts, plan path, caps) and the plan status Rubato last sent, with its age, and what the team settled around the issue (ADR 0093); refusals with a reason; to a lead, its fleet and the server's answers, or pending (ADR 0072)",
               "from": "rubato-companion",
               "kind": "data",
               "to": "claude-code"
@@ -791,19 +791,19 @@
           "description": "The browser reads the whole picture in one payload, is told when it changed, and writes what a person does on the map.",
           "flows": [
             {
-              "carries": "Your tenants and roles (/api/me); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; an issue's detail with what the person may do to it (IssueDetail, ADR 0092); a pull request's detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)",
+              "carries": "Your tenants and roles (/api/me); the topics of a workspace, whom each waits for, and what is unread for you (ADR 0093); Overview of one tenant (ADR 0087): map, issues with derived progress, findings, companions with what each launched agent last said it was doing, backlog, layout, open pull requests per repo, per workspace, with the list of workspaces; an issue's detail with what the person may do to it (IssueDetail, ADR 0092); a pull request's detail, and its workflow runs with the job and step each failed at or is on (PullRuns, ADR 0091); a plan draft with its revisions, a session log, a plan's room; behind the voice flag, a LiveKit token and an agent reply's speech (ADR 0073); behind the orchestrator flag, each lead and its workers, and who sent a message for a lead; how each companion's Claude is billed (ADR 0072, ADR 0076); behind the context graph flag, each graph source with its head, age and counts (ADR 0084)",
               "from": "rubato-server",
               "kind": "data",
               "to": "web"
             },
             {
-              "carries": "WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room",
+              "carries": "WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room, or the topics (ADR 0093)",
               "from": "rubato-server",
               "kind": "control",
               "to": "web"
             },
             {
-              "carries": "PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073)",
+              "carries": "PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073); topics: a question, changes asked of a draft, a request to look, an agreement on a seam, a goal, and what a person does with one; how far they read a room (ADR 0093)",
               "from": "web",
               "kind": "data",
               "to": "rubato-server"

@@ -159,6 +159,7 @@ async fn when_plan_status(w: &mut RubatoWorld, sha: String) {
         .unwrap()
         .push(rubato_protocol::ServerMessage::PlanStatus(Box::new(
             rubato_protocol::PlanStatus {
+                team: None,
                 launch_id: launch,
                 as_of: chrono::Utc::now(),
                 draft: None,
@@ -186,4 +187,43 @@ async fn then_plan_status(w: &mut RubatoWorld, sha: String) {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     panic!("plan_status never became known");
+}
+
+#[cucumber::when(
+    expr = "the launched session asks {string} through its MCP config and the server takes it"
+)]
+async fn when_asks(w: &mut RubatoWorld, question: String) {
+    let server = w.server.as_ref().unwrap();
+    let take = async {
+        let id = server
+            .wait_for(std::time::Duration::from_secs(15), |m| match m {
+                rubato_protocol::CompanionMessage::AgentQuestion(q) => Some(q.id),
+                _ => None,
+            })
+            .await
+            .expect("the agent's question");
+        server.push(rubato_protocol::ServerMessage::AgentQuestionResult(
+            rubato_protocol::AgentQuestionResult { id, refused: None },
+        ));
+    };
+    let (a, ()) = tokio::join!(call(w, "ask_question", json!({"question": question})), take);
+    assert_eq!(a["asked"], true, "{a}");
+}
+
+#[then(expr = "the server receives the agent question {string} for that launch")]
+async fn then_question(w: &mut RubatoWorld, question: String) {
+    let launch = w.last_launch.as_ref().unwrap().id;
+    let got = w
+        .server
+        .as_ref()
+        .unwrap()
+        .wait_for(std::time::Duration::from_secs(15), |m| match m {
+            rubato_protocol::CompanionMessage::AgentQuestion(q) if q.launch_id == launch => {
+                Some(q.clone())
+            }
+            _ => None,
+        })
+        .await
+        .expect("the agent's question");
+    assert_eq!(got.text, question);
 }

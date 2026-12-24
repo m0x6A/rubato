@@ -1,0 +1,14 @@
+{
+  "seq": 13,
+  "sent_at": "2026-12-23T12:00:05Z",
+  "message": {
+    "type": "agent_question",
+    "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+    "launch_id": "9b2e4d1a-3c5f-4e6a-9b7c-8d9e0f1a2b3c",
+    "text": "Does the companion or the server own the retry?",
+    "why": "The plan's O-row for the seam depends on it.",
+    "options": ["The companion", "The server"],
+    "part": "companion-server",
+    "at": "2026-12-23T12:00:00Z"
+  }
+}

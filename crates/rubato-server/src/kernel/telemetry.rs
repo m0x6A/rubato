@@ -213,6 +213,10 @@ pub struct Metrics {
     pub rooms_agent_turns: Counter<u64>,
     /// Times the agent turn limit stopped a room's turns.
     pub rooms_turn_limit_hits: Counter<u64>,
+    /// Topics raised and acted on, by kind and act (ADR 0093).
+    pub topics: Counter<u64>,
+    /// How long the oldest open question of a live agent has waited (ADR 0093).
+    pub topics_oldest_agent_question: Gauge<u64>,
     /// Approvals delivered over 30 minutes ago, current, not on their branch (ADR 0055).
     pub plans_handoff_overdue: Gauge<u64>,
     /// Handoff commits whose link comment is not posted (ADR 0055).
@@ -327,6 +331,11 @@ impl Metrics {
                 .build(),
             rooms_agent_turns: m.u64_counter(otel::metric::ROOMS_AGENT_TURNS).build(),
             rooms_turn_limit_hits: m.u64_counter(otel::metric::ROOMS_TURN_LIMIT_HITS).build(),
+            topics: m.u64_counter(otel::metric::TOPICS).build(),
+            topics_oldest_agent_question: m
+                .u64_gauge(otel::metric::TOPICS_OLDEST_AGENT_QUESTION)
+                .with_description("seconds the oldest open question of a live agent has waited")
+                .build(),
             plans_handoff_overdue: m.u64_gauge(otel::metric::PLANS_HANDOFF_OVERDUE).build(),
             plans_link_comment_missing: m
                 .u64_gauge(otel::metric::PLANS_LINK_COMMENT_MISSING)

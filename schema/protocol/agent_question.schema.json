@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentQuestion",
+  "description": "A launched agent's question for the team, through its companion's `ask_question` (ADR 0093).\nSent only to a server that announced `capability::TOPICS`.",
+  "type": "object",
+  "properties": {
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "id": {
+      "description": "Made by the companion: the topic's id, so a replayed envelope asks once.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "launch_id": {
+      "description": "The launch the companion resolved, never one the agent named.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 6
+    },
+    "part": {
+      "description": "The map part or seam it is about: its people are asked.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 4000
+    }
+  },
+  "required": [
+    "id",
+    "launch_id",
+    "text",
+    "at"
+  ]
+}

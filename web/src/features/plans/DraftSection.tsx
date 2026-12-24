@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import type { DraftRevision, DraftSummary, IssueSummary, Me } from "../../protocol.ts";
+import type { DraftRevision, DraftSummary, IssueSummary, Me, SystemMap } from "../../protocol.ts";
 import { ApiError } from "../../shared/api.ts";
 import { relative } from "../../shared/format.ts";
+import { partsOf, peopleOf } from "../../shared/map.ts";
 import { useWebResource } from "../live/index.ts";
+import { AskForm, useTopics } from "../topics/index.ts";
 import { ApproveDraft } from "./ApproveDraft.tsx";
 import { PlanText } from "./PlanText.tsx";
 import { draftFailureText, planDraftsApi } from "./api.ts";
@@ -23,6 +25,7 @@ export function DraftSection({
   approvalsInRubato = false,
   onResume,
   readOnly = false,
+  map,
 }: {
   issue: IssueSummary;
   me: Me | null;
@@ -31,11 +34,13 @@ export function DraftSection({
   onResume?: ((branch: string) => void) | undefined;
   /** The issue is finished: the draft is shown with nothing to press (#265). */
   readOnly?: boolean;
+  /** Whose people are suggested when someone is asked to look (ADR 0094). */
+  map?: SystemMap | undefined;
 }) {
   const d = issue.draft;
   // Keyed by the draft, so another issue's draft starts with its own "last looked at".
   // A finished issue's draft is read, not acted on (#265): no Resume, no Approve.
-  return d ? <Draft key={d.draft_id} issue={issue} d={d} me={me} approvalsInRubato={approvalsInRubato && !readOnly} onResume={readOnly ? undefined : onResume} /> : null;
+  return d ? <Draft key={d.draft_id} issue={issue} d={d} me={me} approvalsInRubato={approvalsInRubato && !readOnly} onResume={readOnly ? undefined : onResume} readOnly={readOnly} map={map} /> : null;
 }
 
 interface RevisionState {
@@ -73,12 +78,16 @@ function Draft({
   me,
   approvalsInRubato,
   onResume,
+  readOnly,
+  map,
 }: {
   issue: IssueSummary;
   d: DraftSummary;
   me: Me | null;
   approvalsInRubato: boolean;
   onResume: ((branch: string) => void) | undefined;
+  readOnly: boolean;
+  map: SystemMap | undefined;
 }) {
   const heading = useId();
   const id = d.draft_id;
@@ -174,6 +183,7 @@ function Draft({
           ) : (
             <Changes since={since} newest={newest} changes={changes} error={before?.error ?? after?.error ?? null} />
           )}
+          <AskAbout issue={issue} d={d} rev={shown ?? d.rev} plan={bundleOrder(files?.data?.files ?? [])[0]?.text ?? ""} map={map} readOnly={readOnly} />
           {/* Approval names the newest settled revision, the one the overview carries (ADR 0054). */}
           {approvalsInRubato && newest === d.rev && <ApproveDraft key={d.rev} issue={issue} d={d} me={me} rev={d.rev} />}
           <h4>Revisions</h4>
@@ -196,6 +206,51 @@ function Draft({
         </>
       )}
     </section>
+  );
+}
+
+/** The words a person marked in the draft's text, if they marked any there. */
+function markedText(): string | null {
+  const s = document.getSelection();
+  const text = s?.toString().trim() ?? "";
+  const at = s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement;
+  return text !== "" && at?.closest(".draft-files, .draft-changes") ? text.slice(0, 1000) : null;
+}
+
+/**
+ * Say "not yet" (ADR 0093): ask the owner for changes, about a section or the words marked in the
+ * text, or ask someone to look. Who should look is suggested from the map (ADR 0094).
+ */
+function AskAbout({ issue, d, rev, plan, map, readOnly }: { issue: IssueSummary; d: DraftSummary; rev: number; plan: string; map: SystemMap | undefined; readOnly: boolean }) {
+  const { view, me } = useTopics();
+  const [asking, setAsking] = useState<{ kind: "changes" | "review"; quote: string | null } | null>(null);
+  if (!view || !me || readOnly) {
+    return null;
+  }
+  if (asking) {
+    return (
+      <AskForm
+        kind={asking.kind}
+        issue={issue.issue}
+        draft={{ branch: d.branch, rev, quote: asking.quote }}
+        sections={[...plan.matchAll(/^## +(.+)$/gm)].map((m) => (m[1] as string).trim())}
+        suggested={map ? peopleOf(map, partsOf(issue)) : []}
+        onDone={() => setAsking(null)}
+      />
+    );
+  }
+  return (
+    <p className="topic-acts" data-testid="ask-about-draft">
+      {/* Taken on press: a click on the button would clear what is marked. */}
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setAsking({ kind: "changes", quote: markedText() })} title="Mark words in the plan first to ask about exactly them">
+        Ask for changes…
+      </button>
+      {view.members.length > 1 && (
+        <button type="button" onClick={() => setAsking({ kind: "review", quote: null })}>
+          Ask someone to look…
+        </button>
+      )}
+    </p>
   );
 }
 

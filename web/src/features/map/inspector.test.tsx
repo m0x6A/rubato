@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { issue, overview } from "../../../test/fixtures.ts";
 import type { MapRef, Overview, SeamTraffic } from "../../protocol.ts";
+import { TopicsContext } from "../topics/index.ts";
 import { Inspector, PlanInspector } from "./Inspector.tsx";
 
 const REPO = "m0x6A/rubato";
@@ -39,7 +40,7 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     expect(sends.querySelector("summary")).toHaveTextContent(/^Sends \(\d+\)$/);
     // Where it sits comes before what crosses it.
     expect(within(box).getByRole("heading", { name: "Depends on" }).compareDocumentPosition(receives) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(receives).toHaveTextContent("PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073) from web over web-server");
+    expect(receives).toHaveTextContent("PinRequest, MapLayout, PairApproveRequest, map draft operations; chat and room messages; behind the voice flag, a push-to-talk utterance for a room (ADR 0073); topics: a question, changes asked of a draft, a request to look, an agreement on a seam, a goal, and what a person does with one; how far they read a room (ADR 0093) from web over web-server");
     expect(sends).toHaveTextContent(/Overview of one tenant \(ADR 0087\): map, issues.* to web over web-server/);
     expect(sends).toHaveTextContent("LaunchCommand, for the paired user only; a lead, or a worker its lead asked for, behind the orchestrator flag (ADR 0072) to rubato-companion over companion-server");
     // Dependencies from seam direction.
@@ -79,7 +80,7 @@ describe("the inspector explains what is selected (S9, S26)", () => {
     const flows = within(box).getByTestId("inspector-flows") as HTMLDetailsElement;
     expect(flows.querySelector("summary")).toHaveTextContent("Flows (4)");
     expect(flows.querySelectorAll("li")).toHaveLength(4);
-    expect(flows).toHaveTextContent("control WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room: rubato-server → web");
+    expect(flows).toHaveTextContent("control WebEvent over /ws/web?t={tenant}, only the tenant's (ADR 0089); Changed: fetch the overview again; Updated: fetch one draft, log or room, or the topics (ADR 0093): rubato-server → web");
     expect(box).toHaveTextContent("m0x6A/rubato#48: rubato.layout.writes on panel Layout writes, wakes rubato-server");
     expect(box).toHaveTextContent(/Pin by drag.*m0x6A\/rubato#51.*Planned/);
     expect(within(box).getByRole("heading", { name: "Open plans" }).nextElementSibling).toHaveTextContent("m0x6A/rubato#48");
@@ -200,5 +201,46 @@ describe("a seam's observed traffic in the inspector (#104, design §5.3)", () =
     // No source: the section is not there at all.
     const none = show({ kind: "seam", id: "web-server" });
     expect(within(none.box).queryByRole("heading", { name: "Observed traffic" })).toBeNull();
+  });
+});
+
+describe("the people of a part, and agreeing on a seam (ADR 0093, ADR 0094)", () => {
+  const withPeople = () => {
+    const ov = overview();
+    ov.map.map.nodes = ov.map.map.nodes.map((n) => (n.id === "web" ? { ...n, people: ["alice"] } : n.id === "rubato-server" ? { ...n, people: ["carol"] } : n));
+    return ov;
+  };
+  const at = (ov: Overview, selection: MapRef, raise = vi.fn()) => {
+    render(
+      <TopicsContext.Provider value={{ view: { topics: [], members: ["alice", "bob", "carol", "dave"] }, me: { login: "bob" }, raise, act: vi.fn() }}>
+        <Inspector overview={ov} selection={selection} onSelect={() => {}} onSelectIssue={() => {}} />
+      </TopicsContext.Provider>,
+    );
+    return raise;
+  };
+
+  it("a part names who to ask, and a question about it goes to them unless changed", async () => {
+    const raise = at(withPeople(), { kind: "node", id: "web" });
+    expect(screen.getByTestId("part-people")).toHaveTextContent("Ask alice");
+    fireEvent.click(screen.getByRole("button", { name: "Ask about this part…" }));
+    fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Who draws it?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(raise).toHaveBeenCalledWith({ kind: "question", text: "Who draws it?", part: "web", asked_of: ["alice"], options: [""] });
+  });
+
+  it("two open plans on a seam: the way to settle it is an agreement, asked of both sides' people", () => {
+    const seamPlan = (number: number) => ({ ...plan, issue: { repo: REPO, number }, path: `docs/plans/${number}.md` });
+    const ov = withPeople();
+    ov.issues = [issue(48, "web", { plan: seamPlan(48) }), issue(49, "web", { plan: seamPlan(49) })];
+    const raise = at(ov, { kind: "seam", id: "web-server" });
+    fireEvent.click(screen.getByRole("button", { name: "Agree on this seam…" }));
+    fireEvent.change(screen.getByLabelText("What both sides hold to"), { target: { value: "Errors are { reason }" } });
+    fireEvent.click(screen.getByRole("button", { name: "Propose" }));
+    expect(raise).toHaveBeenCalledWith({ kind: "agreement", text: "Errors are { reason }", part: "web-server", issues: [{ repo: REPO, number: 48 }, { repo: REPO, number: 49 }], asked_of: ["alice", "carol"] });
+  });
+
+  it("one plan on a seam has nothing to agree on yet: a question", () => {
+    at(withPeople(), { kind: "seam", id: "web-server" });
+    expect(screen.getByRole("button", { name: "Ask about this seam…" })).toBeInTheDocument();
   });
 });

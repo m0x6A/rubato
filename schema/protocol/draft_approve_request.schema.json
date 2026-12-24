@@ -12,6 +12,14 @@
       "format": "uint64",
       "minimum": 0
     },
+    "over_changes": {
+      "description": "The requests for changes (topic ids) the approver saw open and goes past (ADR 0093). Any\nother open one refuses the approval with who asked, so nobody approves past a teammate\nunknowingly.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
     "plan_sha": {
       "type": "string"
     },

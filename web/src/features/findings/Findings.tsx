@@ -1,5 +1,6 @@
 import type { Finding, IssueRef, MapRef } from "../../protocol.ts";
 import { issueKey } from "../../shared/format.ts";
+import { useTopics } from "../topics/index.ts";
 
 /** A report window in the largest whole unit: "1 h", "30 min", "90 s", "1 d". */
 export function windowText(secs: number): string {
@@ -73,6 +74,17 @@ interface Props {
   onShow?: ((at: MapRef) => void) | undefined;
 }
 
+/** What the plans on a seam settled between them (ADR 0093): the finding stays, and so does its answer. */
+function Agreed({ seam, issues }: { seam: string; issues: IssueRef[] }) {
+  const { view } = useTopics();
+  const agreed = (view?.topics ?? []).filter((t) => t.kind === "agreement" && t.state === "settled" && t.part === seam && issues.every((i) => (t.issues ?? []).some((x) => issueKey(x) === issueKey(i))));
+  return agreed.map((t) => (
+    <span key={t.id} className="finding-agreed">
+      Agreed by {(t.agreed ?? []).join(", ")}: {t.text}
+    </span>
+  ));
+}
+
 /** The findings, each with the way to what it is about: reading one is never a dead end. */
 export function Findings({ findings, onOpenIssue, canOpen = () => true, onShow }: Props) {
   if (findings.length === 0) {
@@ -86,6 +98,7 @@ export function Findings({ findings, onOpenIssue, canOpen = () => true, onShow }
         return (
           <li key={i}>
             <span>{findingText(f)}</span>
+            {f.kind === "seam_collision" && <Agreed seam={f.seam} issues={f.issues} />}
             {(open.length > 0 || (at && onShow)) && (
               <span className="finding-ways">
                 {open.map((r) => (

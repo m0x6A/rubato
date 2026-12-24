@@ -8,7 +8,7 @@ use crate::kernel::state::App;
 use crate::{
     admin, approve, auth, companion_link, import, issues, launch, layout, map, map_draft,
     new_issue, overview, pairing, pins, plan_drafts, pulls, queue, rooms, session_log,
-    session_messages, telemetry_relay, tenants, traffic, voice, web_link, webhooks,
+    session_messages, telemetry_relay, tenants, topics, traffic, voice, web_link, webhooks,
     workspace_settings,
 };
 use axum::Router;
@@ -262,6 +262,16 @@ fn tenant_routes() -> Vec<TenantRoute> {
         ),
         t(room::ROOM_REQUEST, vec![(M::POST, post(rooms::answer))]),
         t(room::ROOM_MESSAGES, vec![(M::POST, post(rooms::post))]),
+        t(room::ROOM_READ, vec![(M::POST, post(rooms::read))]),
+        // ADR 0093: what the team and its agents work out, in the workspace it is about.
+        ws(
+            rubato_protocol::topic::routes::TOPICS,
+            vec![(M::GET, get(topics::list)), (M::POST, post(topics::raise))],
+        ),
+        ws(
+            rubato_protocol::topic::routes::TOPIC,
+            vec![(M::POST, post(topics::act))],
+        ),
         // ADR 0073: a plan room's voice channel. Every route answers 404 `voice_off` while
         // `RUBATO_VOICE` is off; the handlers cap their own bodies.
         t(
@@ -752,6 +762,17 @@ mod tests {
             ),
             (
                 Method::POST,
+                rubato_protocol::room::routes::ROOM_READ.into(),
+            ),
+            (Method::GET, rubato_protocol::topic::routes::TOPICS.into()),
+            (Method::POST, rubato_protocol::topic::routes::TOPICS.into()),
+            (
+                Method::POST,
+                rubato_protocol::topic::routes::TOPIC
+                    .replace("{topic_id}", &uuid::Uuid::new_v4().to_string()),
+            ),
+            (
+                Method::POST,
                 rubato_protocol::room::routes::ROOM_AGENTS.into(),
             ),
             (
@@ -778,7 +799,8 @@ mod tests {
     }
 
     /// The paths served per workspace: map-scoped, never team-scoped.
-    const MAP_SCOPED: [&str; 12] = [
+    const MAP_SCOPED: [&str; 13] = [
+        "/api/topics",
         "/api/settings",
         "/api/pulls",
         "/api/traffic",

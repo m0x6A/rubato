@@ -22,7 +22,7 @@ const TOP: &[&str] = &[
     "scenarios",
 ];
 const REPO: &[&str] = &["name", "plan_path"];
-/// `retired`: the ADR that retired the part (ADR 0077), kept across a proposal.
+/// `people`: who answers for the part (ADR 0094). `retired`: the ADR that retired the part (ADR 0077), kept across a proposal.
 const NODE: &[&str] = &[
     "id",
     "kind",
@@ -30,6 +30,7 @@ const NODE: &[&str] = &[
     "path",
     "description",
     "service",
+    "people",
     "retired",
 ];
 /// A part's service as its telemetry emits it (ADR 0059).

@@ -176,6 +176,7 @@ mod tests {
 
     fn map() -> SystemMap {
         let node = |id: &str| MapNode {
+            people: vec![],
             id: id.into(),
             kind: NodeKind::Context,
             repo: Some("o/r".into()),
@@ -366,6 +367,7 @@ mod tests {
         // An unknown id is not recorded: once the map gains `billing`, the line pins.
         let mut bigger = m.clone();
         bigger.nodes.push(MapNode {
+            people: vec![],
             id: "billing".into(),
             kind: NodeKind::Context,
             repo: None,

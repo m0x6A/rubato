@@ -1,8 +1,9 @@
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { IssueRef, IssueSummary, Limits, Me, Overview, RoomMessage, SeamNotice } from "../../protocol.ts";
 import { ApiError } from "../../shared/api.ts";
 import { issueKey, relative } from "../../shared/format.ts";
 import { useWebResource } from "../live/index.ts";
+import { useTopics } from "../topics/index.ts";
 import { type RoomKey, roomApi, roomFailureText } from "./api.ts";
 import { Presence } from "./Presence.tsx";
 import { VoicePanel, type VoiceHeld } from "./VoicePanel.tsx";
@@ -10,10 +11,15 @@ import { VoicePanel, type VoiceHeld } from "./VoicePanel.tsx";
 /** `Limits.room_message_max_chars`'s default, for an overview that does not carry the limits. */
 export const ROOM_MAX_CHARS = 8000;
 
-/** The room of an issue's plan (ADR 0057): its draft's branch, else its plan's; none without either. */
-export function roomFor(issue: IssueSummary): RoomKey | null {
-  const branch = issue.draft?.branch ?? issue.plan?.git_ref ?? null;
-  return branch ? { repo: issue.issue.repo, number: issue.issue.number, branch } : null;
+/** The branch of an issue's own room, open before there is a plan (`ISSUE_ROOM`, ADR 0093). */
+const ISSUE_ROOM = "";
+
+/**
+ * The room of an issue: its plan's (ADR 0057), by its draft's branch, else its plan's; before
+ * there is either, the issue's own (ADR 0093), whose talk the plan's room shows first.
+ */
+export function roomFor(issue: IssueSummary): RoomKey {
+  return { repo: issue.issue.repo, number: issue.issue.number, branch: issue.draft?.branch ?? issue.plan?.git_ref ?? ISSUE_ROOM };
 }
 
 /** The longest message the room takes: the overview's limit when it carries one, else 8000. */
@@ -37,6 +43,8 @@ interface Props {
   onShowSeam?: ((seam: string) => void) | undefined;
   /** Told while this person is in the room's voice channel, and when they leave it. */
   onVoice?: ((held: VoiceHeld | null) => void) | undefined;
+  /** The room is what the person is looking at: then what it holds counts as read. */
+  active?: boolean | undefined;
 }
 
 /**
@@ -47,11 +55,19 @@ interface Props {
  */
 export function RoomSection(props: Props) {
   const room = roomFor(props.issue);
+  // The issue's own room is read when someone goes to it: opening an issue asks for nothing.
+  const [opened, setOpened] = useState(props.active === true);
+  if (props.active && !opened) {
+    setOpened(true);
+  }
+  if (room.branch === ISSUE_ROOM && !opened) {
+    return null;
+  }
   // Keyed by the room, so another issue's room starts with its own list and box.
-  return room ? <Room key={`${room.repo}#${room.number}:${room.branch}`} room={room} {...props} /> : null;
+  return <Room key={`${room.repo}#${room.number}:${room.branch}`} room={room} {...props} />;
 }
 
-function Room({ room, issue, me, maxChars, onOpenIssue, canOpen, onShowSeam, onVoice }: Props & { room: RoomKey }) {
+function Room({ room, issue, me, maxChars, onOpenIssue, canOpen, onShowSeam, onVoice, active = false }: Props & { room: RoomKey }) {
   const heading = useId();
   // The server says `updated` for this room when a message is added.
   const { data, error, reload } = useWebResource({ kind: "room", ...room }, () => roomApi.get(room), roomFailureText);
@@ -135,32 +151,75 @@ function Room({ room, issue, me, maxChars, onOpenIssue, canOpen, onShowSeam, onV
     replies.set(m.turn_id as string, [...(replies.get(m.turn_id as string) ?? []), m]);
   }
   const present = (data?.agents ?? []).filter((a) => !a.left_at);
+  // Rubato's own notices are one line: they say where to look, and the talk is the team's.
+  const notices = messages.filter((m) => m.author_kind === "system");
+  const talk = messages.filter((m) => m.author_kind !== "system" && !isReply(m));
+  const planned = room.branch !== ISSUE_ROOM;
+
+  // Read when seen: the room is open, the page is in front, and something in it was news.
+  const { view: topics } = useTopics();
+  const news = (topics?.unread ?? []).some((u) => u.room.repo === room.repo && u.room.number === room.number);
+  const loaded = data !== null;
+  useEffect(() => {
+    if (!active || !loaded || !news) {
+      return;
+    }
+    const seen = () => {
+      if (!document.hidden) {
+        void roomApi.read(room).catch(() => undefined);
+      }
+    };
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+    // The room is this component's key; `messages.length` reads a message that arrives while it is open.
+  }, [active, loaded, news, messages.length]);
+
   const launched = (issue.sessions ?? []).filter((s) => s.launch_id && s.branch === room.branch);
 
   return (
     <section className="room" aria-labelledby={heading} data-testid="room">
       <h3 id={heading} className="sr-only">
-        Room · <code>{room.branch}</code>
+        Room{planned && <> · <code>{room.branch}</code></>}
       </h3>
       {error && <p className="warn">The room could not be read: {error}</p>}
-      {data && me?.voice && (
+      {data && planned && me?.voice && (
         <VoicePanel room={room} voice={me.voice} agents={present.map((a) => a.handle)} messages={messages} onPosted={(m) => setPosted((p) => [...p, m])} onHeld={onVoice} />
       )}
-      {data && (
+      {data && planned && (
         <Presence room={room} me={me} agents={data.agents ?? []} requests={data.requests ?? []} sessions={launched} planOnBranch={issue.plan?.git_ref === room.branch} acting={acting} act={act} />
       )}
       {data === null && messages.length === 0 ? (
         !error && <p className="muted">Loading the room…</p>
       ) : messages.length === 0 ? (
-        <p className="muted">No messages yet.</p>
+        <p className="muted">{planned ? "No messages yet." : "No messages yet. Think out loud here before there is a plan: the agent that starts on this issue reads what was said."}</p>
       ) : (
-        <ol className="plain room-log" aria-label="Messages in the room">
-          {messages
-            .filter((m) => !isReply(m))
-            .map((m) => (
-              <Message key={m.id} m={m} replies={m.author_kind !== "agent" && m.turn_id ? (replies.get(m.turn_id) ?? []) : []} onOpenIssue={onOpenIssue} canOpen={canOpen} onShowSeam={onShowSeam} />
-            ))}
-        </ol>
+        <>
+          {notices.length > 0 && (
+            <details className="fold room-notices" data-testid="room-notices">
+              <summary>
+                {count(new Set(notices.map((m) => m.notice?.seam ?? m.id)).size, "seam")} shared with other plans
+              </summary>
+              <ul className="plain">
+                {notices.map((m) => (
+                  <li key={m.id} data-testid={`room-message-${m.id}`}>
+                    {m.notice ? <Notice n={m.notice} onOpenIssue={onOpenIssue} canOpen={canOpen} onShowSeam={onShowSeam} /> : m.text}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {talk.length > 0 && (
+            <ol className="plain room-log" aria-label="Messages in the room">
+              {talk.map((m, n) => (
+                <Fragment key={m.id}>
+                  {n > 0 && !m.before_plan && talk[n - 1]?.before_plan && <li className="room-divider muted">The plan starts here</li>}
+                  <Message m={m} replies={m.author_kind !== "agent" && m.turn_id ? (replies.get(m.turn_id) ?? []) : []} />
+                </Fragment>
+              ))}
+            </ol>
+          )}
+        </>
       )}
       {me && present.length > 0 && (
         <p className="muted room-address-hint" data-testid="room-address-hint">
@@ -182,25 +241,23 @@ function Room({ room, issue, me, maxChars, onOpenIssue, canOpen, onShowSeam, onV
 
 type Links = Pick<Props, "onOpenIssue" | "canOpen" | "onShowSeam">;
 
-function Message({ m, replies = [], ...links }: { m: RoomMessage; replies?: RoomMessage[] } & Links) {
-  const who = m.author_kind === "system" ? "Rubato" : m.author;
+function Message({ m, replies = [] }: { m: RoomMessage; replies?: RoomMessage[] }) {
   const addressed = m.addressed ?? [];
   return (
     <li className={`room-msg ${m.author_kind}`} data-testid={`room-message-${m.id}`}>
       <div className="room-meta">
-        <strong className="room-author">{who}</strong>
-        {m.author_kind !== "person" && <span className="room-kind">{m.author_kind === "agent" ? "agent" : "notice"}</span>}
+        <strong className="room-author">{m.author}</strong>
+        {m.author_kind === "agent" && <span className="room-kind">agent</span>}
         <time className="muted" dateTime={m.at} title={new Date(m.at).toLocaleString()}>
           {relative(m.at)}
         </time>
         {addressed.length > 0 && <span className="room-addressed">to {addressed.map((h) => `@${h}`).join(", ")}</span>}
       </div>
       <p className="room-text">{m.text}</p>
-      {m.notice && <Notice n={m.notice} {...links} />}
       {replies.length > 0 && (
         <ol className="plain room-replies" aria-label="Replies to this message">
           {replies.map((r) => (
-            <Message key={r.id} m={r} {...links} />
+            <Message key={r.id} m={r} />
           ))}
         </ol>
       )}

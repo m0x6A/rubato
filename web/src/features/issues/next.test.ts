@@ -54,6 +54,17 @@ describe("the one next step of an issue (issue #357)", () => {
     expect(new Set(CASES.map((c) => c.want.kind)).size).toBe(6);
   });
 
+  it("whoever stands still until this person answers comes first (ADR 0093)", () => {
+    const i = issue(7, "web", { pull_request: pr(true), draft: draft("alice", true), review });
+    const ov = overview({ issues: [i], companions: mine });
+    const asked = { id: "t", kind: "question" as const, text: "?", asked_by: "alice", launch_id: "l1", at: "2026-12-23T10:00:00Z", state: "open" as const };
+    expect(nextAction(i, ov, me, [{ ...asked, waits_for: ["m0x6A"] }])).toEqual({ kind: "section", section: "room", label: "Answer", says: "alice's agent asked a question" });
+    expect(nextAction(i, ov, me, [{ ...asked, waits_for: ["carol"] }])).toMatchObject(nextAction(i, ov, me));
+    const drafted = issue(7, "web", { draft: draft("alice", true), review });
+    const changes = { ...asked, kind: "changes" as const, launch_id: null, asked_by: "m0x6A", waits_for: ["alice"], draft: { branch: "issue/7-x", rev: 1 } };
+    expect(nextAction(drafted, ov, me, [changes])).toEqual({ kind: "none", says: "you asked for changes to the draft" });
+  });
+
   it("must fail: order matters, an open pull request wins over a working session", () => {
     const i = issue(7, "web", { pull_request: pr(true), sessions: [session("m0x6A", "working")] });
     const got = nextAction(i, overview({ issues: [i], companions: mine }), me);

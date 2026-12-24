@@ -1,6 +1,9 @@
+import { useState } from "react";
 import type { Flow, IssueRef, IssueSummary, MapRef, Overview } from "../../protocol.ts";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
 import { IssueLink } from "../../shared/IssueLink.tsx";
+import { peopleOf } from "../../shared/map.ts";
+import { AskForm, TopicList, useTopics } from "../topics/index.ts";
 import { type FlowLine, type Touching, explain } from "./explain.ts";
 import { buildGraph, partWarnings, seamWarnings } from "./graph.ts";
 import { SeamTrafficRows } from "./traffic.tsx";
@@ -13,6 +16,36 @@ interface Props {
   onSelectIssue: (issue: IssueRef) => void;
   /** "New issue here…": start an issue on the selected part or seam (ADR 0025). */
   onNewIssue?: ((target: MapRef) => void) | undefined;
+}
+
+/**
+ * What the team settled or still talks about here (ADR 0093). On a seam that several open plans
+ * touch, the way to settle it: an agreement both can point to.
+ */
+function Discussed({ part, seam, touching, people }: { part: string; seam: boolean; touching: Touching; people: string[] }) {
+  const { view, me } = useTopics();
+  const [asking, setAsking] = useState(false);
+  if (!view) {
+    return null;
+  }
+  const here = view.topics.filter((t) => t.part === part);
+  const plans = touching.plans.map((p) => p.issue);
+  const agree = seam && plans.length > 1;
+  return (
+    <>
+      <TopicList topics={here} settled={seam ? "Agreed or answered" : "Answered"} />
+      {me &&
+        (asking ? (
+          <AskForm kind={agree ? "agreement" : "question"} part={part} issues={agree ? plans : undefined} suggested={people} onDone={() => setAsking(false)} />
+        ) : (
+          <p>
+            <button type="button" data-testid="ask-here" onClick={() => setAsking(true)}>
+              {agree ? "Agree on this seam…" : `Ask about this ${seam ? "seam" : "part"}…`}
+            </button>
+          </p>
+        ))}
+    </>
+  );
 }
 
 /** What the ⚠ on the card or the chip counts, in words: the first thing to read when there is any (issue #390). */
@@ -197,6 +230,7 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
           <dd className={s.guard ? undefined : "gap"}>{s.guard ?? `no guard ${NOT_DESCRIBED.replace("not ", "")}`}</dd>
         </dl>
         <NeedsALook warnings={warnings} />
+        <Discussed key={s.id} part={s.id} seam touching={x.touching} people={peopleOf(overview.map.map, [s.id])} />
         <h3>Touching it now</h3>
         <TouchingNow touching={x.touching} onSelectIssue={onSelectIssue} />
         {x.flows.length ? (
@@ -243,7 +277,13 @@ export function Inspector({ overview, selection, onSelect, onSelectIssue, onNewI
           </a>
         </p>
       )}
+      {(n.people ?? []).length > 0 && (
+        <p data-testid="part-people">
+          <span className="muted">Ask</span> {(n.people ?? []).join(", ")}
+        </p>
+      )}
       <NeedsALook warnings={warnings} />
+      <Discussed key={n.id} part={n.id} seam={false} touching={x.touching} people={n.people ?? []} />
       <h3>Touching it now</h3>
       <TouchingNow touching={x.touching} onSelectIssue={onSelectIssue} />
       <h3>Depends on</h3>
