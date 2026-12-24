@@ -2,7 +2,7 @@ import { type ReactNode, useId, useState } from "react";
 import type { Topic, TopicAct } from "../../protocol.ts";
 import { relative } from "../../shared/format.ts";
 import { uuid } from "../../shared/uuid.ts";
-import { same, useTopics } from "./context.ts";
+import { same, useTopics, waitsOn } from "./context.ts";
 import { useAct } from "./useAct.ts";
 
 const KIND: Record<Topic["kind"], string> = { question: "Question", changes: "Changes asked for", review: "A look asked for", agreement: "Agreement", goal: "Goal" };
@@ -32,6 +32,10 @@ export function TopicCard({ topic: t, lead = false, says, children }: { topic: T
   const asked = (t.asked_of ?? []).some(isMe);
   const agreed = (t.agreed ?? []).some(isMe);
   const waits = t.waits_for ?? [];
+  // The newest thing whoever asked for changes added: a send names it, so it sends only what was read.
+  const read = (t.replies ?? []).filter((r) => same(r.author, t.asked_by)).at(-1)?.id;
+  // Something came back to the person who raised it, and nothing else is asked of them.
+  const news = me && raised && t.news_at && !waitsOn(t, me.login) ? t.news_at : null;
   const primary = (n: number) => (lead && n === 0 ? "primary" : undefined);
   const go = (a: TopicAct, then?: string) =>
     run(async () => {
@@ -55,7 +59,8 @@ export function TopicCard({ topic: t, lead = false, says, children }: { topic: T
           {/* On Needs you the sentence above says who asks what of whom. */}
           {!says && <>{raised ? (t.launch_id ? "your agent" : "you") : t.launch_id ? `${t.asked_by}'s agent` : t.asked_by} · </>}
           {relative(t.at)}
-          {t.part ? ` · ${t.part}` : ""}
+          {/* On Needs you a topic about a part alone is already headed by it. */}
+          {t.part && (t.issue || !says) ? ` · ${t.part}` : ""}
           {t.draft ? ` · revision ${t.draft.rev}${t.draft.section ? `, ${t.draft.section}` : ""}` : ""}
         </span>
       </p>
@@ -84,22 +89,24 @@ export function TopicCard({ topic: t, lead = false, says, children }: { topic: T
 
       {me && open && t.kind === "question" && (
         <div className="topic-acts" role="group" aria-label="Answer">
-          {(t.options ?? []).map((o, n) => (
-            <button key={o} type="button" className={primary(n)} disabled={busy} onClick={() => void go({ act: "answer", option: o }, "Answered.")}>
+          {(t.options ?? []).map((o) => (
+            <button key={o} type="button" disabled={busy} onClick={() => void go({ act: "answer", option: o }, "Answered.")}>
               {o}
             </button>
           ))}
           <button type="button" className={(t.options ?? []).length === 0 ? primary(0) : "link"} disabled={busy} onClick={() => setWriting("answer")}>
             {(t.options ?? []).length === 0 ? "Answer…" : "Answer in your own words…"}
           </button>
+          {/* Said, not shown by a colour: one answer standing out reads as the right one. */}
+          {(t.options ?? []).length > 1 && <span className="topic-why muted">{t.launch_id ? (raised ? "Your agent" : `${t.asked_by}'s agent`) : raised ? "You" : t.asked_by} would pick the first.</span>}
         </div>
       )}
-      {me && open && t.kind === "changes" && raised && (
+      {me && open && t.kind === "changes" && (raised || (t.to_check && waits.some(isMe))) && (
         <div className="topic-acts">
           <button type="button" className={t.to_check ? primary(0) : undefined} disabled={busy} onClick={() => void go({ act: "done" })}>
             The changes are made
           </button>
-          {t.to_check && (
+          {t.to_check && raised && (
             <button type="button" className="link" disabled={busy} onClick={() => setWriting("not_yet")}>
               Not yet…
             </button>
@@ -126,7 +133,7 @@ export function TopicCard({ topic: t, lead = false, says, children }: { topic: T
       {me && (isMe(t.pass_by) || (open && t.kind === "changes" && asked && !raised && !t.to_check)) && (
         <div className="topic-acts">
           {isMe(t.pass_by) && (
-            <button type="button" className={primary(0)} disabled={busy} onClick={() => void go({ act: "pass_on" })}>
+            <button type="button" className={primary(0)} disabled={busy} onClick={() => void go({ act: "pass_on", ...(t.kind === "changes" && read ? { read } : {}) })}>
               {t.kind === "changes" ? "Send to your agent" : "Send the answer to your agent"}
             </button>
           )}
@@ -135,6 +142,13 @@ export function TopicCard({ topic: t, lead = false, says, children }: { topic: T
               I have made them
             </button>
           )}
+        </div>
+      )}
+      {news && (
+        <div className="topic-acts">
+          <button type="button" className={primary(0)} disabled={busy} onClick={() => void go({ act: "seen", up_to: news })}>
+            Got it
+          </button>
         </div>
       )}
       {children}

@@ -153,16 +153,41 @@
       ]
     },
     {
-      "description": "Send the outcome, or the changes, to your own agent.",
+      "description": "Send the outcome, or the changes, to your own agent. For changes, `read` is the newest\nthing their asker added that you have read ([`last_added`]); refused when there is more.",
       "type": "object",
       "properties": {
         "act": {
           "type": "string",
           "const": "pass_on"
+        },
+        "read": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
         }
       },
       "required": [
         "act"
+      ]
+    },
+    {
+      "description": "Whoever raised it has read it up to `up_to`, the `news_at` they were shown.",
+      "type": "object",
+      "properties": {
+        "act": {
+          "type": "string",
+          "const": "seen"
+        },
+        "up_to": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "act",
+        "up_to"
       ]
     },
     {

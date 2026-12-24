@@ -101,3 +101,26 @@ Run once by an independent reviewer on 2026-12-23, against the plan and the code
 - A gate that holds an approval until a part's people agree.
 - Notifications outside the browser (mail, chat).
 - An agent answering another person's agent.
+
+## 8. Second pass, after the deploy (2026-12-24)
+
+Mattias asked for a second pass. One reviewer read the merged Rust; the screens and the web code
+were read again. What was wrong, and what changed:
+
+| # | Found | Fixed by |
+| --- | --- | --- |
+| 1 | A new launch read `team_context: unknown` for up to a poll interval, when it is told to read it first | A launch new in a snapshot wakes `plan_status_topics`, which derives as a tick does, from stored data. The tool and the skill say to ask again |
+| 2 | Whoever asked a question never heard the answer | `news_at`, `seen` (ADR 0095) |
+| 3 | Nothing said whom you wait for | *You wait for others* on Needs you |
+| 4 | Topics waited for ever for a person who had left the team | Membership in the `to_check` branch; the draft's owner ends such changes; a removal settles agreements |
+| 5 | Unread rooms of earlier branches, detached repositories and calls for ended sessions could not be cleared | Reading a room reads every room of the issue; the other two are left out |
+| 6 | A long request for changes was cut without a word, the newest words first | Newest first, and a cut says so |
+| 7 | An owner could send on words added after they looked | `pass_on` names what was read |
+| 8 | A tick and a changed topic could cross and leave the older context | One lock, and a fresh `as_of` |
+| 9 | An answer to a question older than 90 days was not listed | Listed by when it ended |
+| 10 | The first answer looked like the right one | Answers look alike; the card says which the asker would pick |
+| 11 | *Reached* and *Drop* closed a goal for everyone with one press, and it was gone | They ask first; reached goals are listed |
+| 12 | A removed member's socket could stay open until the next timer: the event after the removal cancelled the membership read. Older than #400 | The read is in the arm's body |
+
+Not changed: a room message still makes each open browser read the topics again. The read now uses
+an index by age; at this team's size that is enough.

@@ -227,7 +227,7 @@ fleet      LaunchRole, FleetRequest, FleetAction, FleetResult, FleetOutcome, Fle
 room       RoomMessage (with spoken), RoomAgent, RoomRequest, RoomView, RoomKey, RoomReply, call-in types, addressed_handles, ISSUE_ROOM, reasons; ROOM, ROOM_MESSAGES, ROOM_READ, ROOM_AGENTS, ROOM_REQUEST
 telemetry_relay  the web span relay's limits (ADR 0082); TELEMETRY_TRACES
 traffic    TrafficReport (with SeenEdge, ADR 0083), ObservedTraffic (with LastSeen), SeamTraffic, UndeclaredEdge, GhostPart, GhostEdge, TrafficEnd, DiscrepancyKey, TrafficDismissal, DismissRequest, derive_traffic, limits; TRAFFIC_DISMISSALS
-topic      Topic, TopicKind, TopicState, TopicDraft, TopicReply, TopicOutcome, NewTopic, TopicAct, TopicActed, TopicsView, UnreadRoom, WaitingCall, AgentQuestion, AgentQuestionResult, TeamContext, waits_for, pass_by, act_refusal, reasons, limits; TOPICS, TOPIC (ADR 0093; capability topics)
+topic      Topic, TopicKind, TopicState, TopicDraft, TopicReply, TopicOutcome, NewTopic, TopicAct, TopicActed, TopicsView, news_at, last_added, UnreadRoom, WaitingCall, AgentQuestion, AgentQuestionResult, TeamContext, waits_for, pass_by, act_refusal, reasons, limits; TOPICS, TOPIC (ADR 0093; capability topics)
 voice      VoiceTokenRequest, VoiceToken, UtteranceQuery, VoiceJoinFailed, VoiceAvailability, join_reason, reasons, limits; VOICE_TOKEN, VOICE_UTTERANCE, VOICE_SPEECH, VOICE_JOIN_FAILED
 web_link   WebEvent (with its tenant); WEB_WS, CLOSE_NOT_A_MEMBER
 workspace  WorkspaceInfo, DEFAULT_WORKSPACE, is_workspace_id; WORKSPACES, scoped (tenant, workspace, route)

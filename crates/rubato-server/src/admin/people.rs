@@ -177,6 +177,8 @@ pub async fn remove_person(
     };
     let login = login.unwrap_or_default();
     let (agents, requests) = crate::rooms::leave_person(&mut tx, tenant, &login, now).await?;
+    let left = tenants::member_names(&mut tx, tenant.as_str()).await?;
+    let agreements = crate::topics::leave_person(&mut tx, tenant, &left, now).await?;
     let companions = crate::pairing::companions_of(&mut tx, &login).await?;
     let queued = crate::queue::drop_companions_in(&mut tx, tenant, &companions).await?;
     let (sessions, pairings) = if removed.last_membership {
@@ -193,6 +195,7 @@ pub async fn remove_person(
         by,
         agents,
         requests,
+        agreements,
         queued,
         last_membership = removed.last_membership,
         sessions,
@@ -200,5 +203,7 @@ pub async fn remove_person(
         "rubato.tenant.member_changed"
     );
     app.notify_in(tenant, MEMBERS_CHANGED);
+    // Whom a topic waits for follows from who is in the team.
+    app.notify_resource(tenant, rubato_protocol::WebResource::Topics);
     Ok(Ok(removed))
 }

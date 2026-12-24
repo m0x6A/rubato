@@ -113,6 +113,14 @@
           ],
           "format": "date-time"
         },
+        "news_at": {
+          "description": "The newest thing someone else said or did that whoever raised it has not seen\n([`news_at`]); absent when there is none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
         "options": {
           "type": "array",
           "items": {
@@ -165,6 +173,14 @@
           "items": {
             "$ref": "#/$defs/TopicReply"
           }
+        },
+        "seen_at": {
+          "description": "How far whoever raised it has read what others said and how it ended.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
         },
         "state": {
           "$ref": "#/$defs/TopicState"

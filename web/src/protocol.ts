@@ -655,6 +655,10 @@ text?: (string | null)
 act: "withdraw"
 } | {
 act: "pass_on"
+read?: (string | null)
+} | {
+act: "seen"
+up_to: string
 } | {
 act: "set_issues"
 issues: IssueRef[]
@@ -4154,6 +4158,11 @@ launch_id?: (string | null)
  * When the draft's owner said the changes are made.
  */
 made_at?: (string | null)
+/**
+ * The newest thing someone else said or did that whoever raised it has not seen
+ * ([`news_at`]); absent when there is none.
+ */
+news_at?: (string | null)
 options?: string[]
 outcome?: (TopicOutcome | null)
 /**
@@ -4173,6 +4182,10 @@ passed_at?: (string | null)
  */
 passed_rev?: (number | null)
 replies?: TopicReply[]
+/**
+ * How far whoever raised it has read what others said and how it ended.
+ */
+seen_at?: (string | null)
 state: TopicState
 /**
  * The question, what to change, the seam's wording, or the goal's name.

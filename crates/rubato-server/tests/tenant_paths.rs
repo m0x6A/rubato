@@ -1564,6 +1564,13 @@ mod people_and_operator {
             format!(
                 "INSERT INTO room_requests (tenant_id, id, repo, number, branch, owner, launch_id, requested_by, at, state) VALUES ('acme', '00000000-0000-0000-0000-0000000000d1', 'acme/api', 7, 'issue/7-x', 'ada', '{B_LAUNCH}', 'mia', '{now}', 'pending')"
             ),
+            // An agreement ada and mia were asked for, which waits for mia alone.
+            format!(
+                "INSERT INTO topics (tenant_id, workspace_id, id, kind, text, part, asked_by, asked_of, at, state) VALUES ('acme', 'main', '00000000-0000-0000-0000-0000000000e1', 'agreement', 'The API owns the schema.', 's', 'ada', '[\"ada\",\"mia\"]', '{now}', 'open')"
+            ),
+            format!(
+                "INSERT INTO topic_agrees (tenant_id, topic_id, login, at) VALUES ('acme', '00000000-0000-0000-0000-0000000000e1', 'ada', '{now}')"
+            ),
         ] {
             sqlx::query(&sql)
                 .execute(&h.app.db)
@@ -1587,6 +1594,15 @@ mod people_and_operator {
 
         let (status, text) = h.call("ada", DELETE, &format!("{MEMBERS}/3"), None).await;
         assert_eq!(status, 204, "{text}");
+        assert_eq!(
+            count(
+                &h,
+                "SELECT COUNT(*) FROM topics WHERE kind = 'agreement' AND state = 'settled' AND outcome_by = 'ada'"
+            )
+            .await,
+            1,
+            "nobody is left to wait for"
+        );
 
         // Her socket for the tenant is closed at once, by the event that says members changed.
         use futures_util::StreamExt;

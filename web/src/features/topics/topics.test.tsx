@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe("what needs a person (ADR 0093)", () => {
   it("is empty before the topics, the overview or the person are known", () => {
-    expect(needsOf(null, overview(), me)).toEqual({ you: [], anyone: [] });
+    expect(needsOf(null, overview(), me)).toEqual({ you: [], anyone: [], others: [] });
     expect(needsOf(view([topic("a")]), null, me).you).toEqual([]);
     expect(needsOf(view([topic("a")]), overview(), null).you).toEqual([]);
   });
@@ -60,6 +60,27 @@ describe("what needs a person (ADR 0093)", () => {
     expect(screen.getByRole("button", { name: "Send the answer to your agent" })).toBeInTheDocument();
   });
 
+  it("what came back is there until it was seen, and what waits for others is apart", () => {
+    const at = minutesAgo(2);
+    const answered = topic("a", { state: "settled", waits_for: [], asked_by: "bob", news_at: at, outcome: { by: "alice", at, option: "SQLite" } });
+    const replied = topic("r", { asked_by: "bob", waits_for: ["alice"], news_at: at, replies: [{ id: "x", author: "carol", text: "Which one?", at }] });
+    const waiting = topic("w", { asked_by: "bob", waits_for: ["alice"] });
+    const needs = needsOf(view([answered, replied, waiting]), overview(), me);
+    expect(needs.you.map((n) => n.says)).toEqual(["alice answered your question.", "carol replied to you."]);
+    expect(needs.others.map((n) => [n.key, n.says])).toEqual([["others:w", "Waits for alice."]]);
+    // Nobody else hears of it, and once seen it is gone.
+    expect(needsOf(view([answered]), overview(), { login: "alice" }).you).toEqual([]);
+    expect(needsOf(view([{ ...answered, news_at: null }]), overview(), me).you).toEqual([]);
+  });
+
+  it("changes whose asker has left the team are the draft owner's to end", () => {
+    const t = topic("c", { kind: "changes", asked_by: "zoe", asked_of: ["bob"], waits_for: ["bob"], to_check: true, draft: { branch: "b", rev: 1 } });
+    expect(needsOf(view([t]), overview(), me).you[0]?.says).toBe("zoe asked for these changes and has left the team. Are they made?");
+    within_({}, <TopicCard topic={t} />);
+    expect(screen.getByRole("button", { name: "The changes are made" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Not yet…" })).toBeNull();
+  });
+
   it("unread rooms and calls for one's agent lead to the room", () => {
     const room = { repo: REPO, number: 122, branch: "" };
     const v = view([], {
@@ -78,7 +99,7 @@ describe("what needs a person (ADR 0093)", () => {
     expect(needsOf(view(), ov, me)).toMatchObject({ you: [], anyone: [{ says: "alice's plan is reviewed and waits for approval." }] });
     expect(needsOf(view([], { members: ["bob"] }), ov, me)).toMatchObject({ you: [{ action: "Review plan" }], anyone: [] });
     const changes = topic("c", { kind: "changes", waits_for: ["alice"], draft: { branch: draft.branch, rev: 2 } });
-    expect(needsOf(view([changes]), ov, me)).toEqual({ you: [], anyone: [] });
+    expect(needsOf(view([changes]), ov, me)).toEqual({ you: [], anyone: [], others: [] });
   });
 
   it("one's own blocked session, unless its question is already there", () => {
@@ -98,11 +119,23 @@ describe("what needs a person (ADR 0093)", () => {
 });
 
 describe("a topic's card", () => {
-  it("offers the answers of a question, the first one primary, and answers with one press", async () => {
+  it("says it was seen up to what was shown, and sends changes on as they were read", async () => {
+    const act_ = vi.fn(async () => ({ topic: topic("a") }));
+    const at = minutesAgo(2);
+    within_({ act: act_ }, <TopicCard topic={topic("a", { state: "settled", waits_for: [], asked_by: "bob", news_at: at, outcome: { by: "alice", at, option: "SQLite" } })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(act_).toHaveBeenCalledWith("a", { act: "seen", up_to: at });
+    const replies = [{ id: "r1", author: "alice", text: "The index too.", at }, { id: "r2", author: "carol", text: "Yes.", at }];
+    within_({ act: act_ }, <TopicCard topic={topic("c", { kind: "changes", pass_by: "bob", replies })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send to your agent" }));
+    expect(act_).toHaveBeenCalledWith("c", { act: "pass_on", read: "r1" });
+  });
+
+  it("offers the answers of a question alike, says which its asker would pick, and answers with one press", async () => {
     const act_ = vi.fn(async () => ({ topic: topic("a"), delivered: true }));
     within_({ act: act_ }, <TopicCard topic={topic("a", { launch_id: "l1", options: ["SQLite", "Postgres"] })} lead />);
-    expect(screen.getByText(/alice's agent/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "SQLite" })).toHaveClass("primary");
+    expect(screen.getByRole("button", { name: "SQLite" })).not.toHaveClass("primary");
+    expect(screen.getByText("alice's agent would pick the first.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Postgres" })).not.toHaveClass("primary");
     fireEvent.click(screen.getByRole("button", { name: "Postgres" }));
     expect(act_).toHaveBeenCalledWith("a", { act: "answer", option: "Postgres" });
@@ -189,8 +222,8 @@ describe("asking", () => {
 });
 
 describe("the Needs you page", () => {
-  it("says so when nobody waits, and has one primary action when somebody does", () => {
-    const { rerender } = render(<NeedsYou needs={{ you: [], anyone: [] }} loaded onGo={() => {}} />);
+  it("says so when nobody waits, and no answer of a question stands out", () => {
+    const { rerender } = render(<NeedsYou needs={{ you: [], anyone: [], others: [] }} loaded onGo={() => {}} />);
     expect(screen.getByTestId("needs-nothing")).toHaveTextContent("Nobody waits for you.");
     const needs = needsOf(view([topic("a", { options: ["x", "y"], at: minutesAgo(50) }), topic("b", { options: ["z"] })]), overview(), me);
     rerender(
@@ -198,8 +231,23 @@ describe("the Needs you page", () => {
         <NeedsYou needs={needs} loaded onGo={() => {}} />
       </TopicsContext.Provider>,
     );
-    expect(document.querySelectorAll("button.primary")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "x" })).toHaveClass("primary");
+    expect(document.querySelectorAll("button.primary")).toHaveLength(0);
+  });
+
+  it("what waits for others is folded away, with whom it waits for", () => {
+    const needs = needsOf(view([topic("w", { asked_by: "bob", waits_for: ["alice"] })]), overview(), me);
+    within_({}, <NeedsYou needs={needs} loaded onGo={() => {}} />);
+    expect(screen.getByTestId("needs-nothing")).toBeInTheDocument();
+    const fold = screen.getByTestId("needs-others");
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold).toHaveTextContent("You wait for others (1)");
+    expect(fold).toHaveTextContent("Waits for alice.");
+  });
+
+  it("a topic about a part alone names the part once", () => {
+    const needs = needsOf(view([topic("p", { issue: null, part: "web-app" })]), overview(), me);
+    within_({}, <NeedsYou needs={needs} loaded onGo={() => {}} />);
+    expect(screen.getAllByText(/web-app/)).toHaveLength(1);
   });
 
   it("a request about a draft leads to the draft", () => {
@@ -280,6 +328,17 @@ describe("goals", () => {
     expect(el.querySelector("summary")).toHaveTextContent("Plan as a team 1 of 2 done");
     fireEvent.change(within(el).getByLabelText("Add an issue to Plan as a team"), { target: { value: `${REPO}#3` } });
     expect(act_).toHaveBeenCalledWith("g", { act: "set_issues", issues: [issues[0]!.issue, issues[1]!.issue, issues[2]!.issue] });
+  });
+
+  it("is closed for the team only after asking, and a reached one is still there to read", () => {
+    const goal = topic("g", { kind: "goal", text: "Plan as a team", issue: null, issues: [], waits_for: [], asked_by: "bob" });
+    const past = topic("p", { kind: "goal", text: "Ship the map", issue: null, issues: [], waits_for: [], state: "settled", outcome: { by: "alice", at: minutesAgo(9) } });
+    const { act: act_ } = within_({ view: view([goal, past]) }, <Goals overview={overview()} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reached…" }));
+    expect(act_).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, reached" }));
+    expect(act_).toHaveBeenCalledWith("g", { act: "done" });
+    expect(screen.getByTestId("goals-reached")).toHaveTextContent("Ship the map · alice");
   });
 
   it("is talked about in its place", async () => {

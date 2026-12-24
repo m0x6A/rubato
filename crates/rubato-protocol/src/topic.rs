@@ -177,6 +177,13 @@ pub struct Topic {
     pub to_check: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replies: Vec<TopicReply>,
+    /// How far whoever raised it has read what others said and how it ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<DateTime<Utc>>,
+    /// The newest thing someone else said or did that whoever raised it has not seen
+    /// ([`news_at`]); absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news_at: Option<DateTime<Utc>>,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -190,7 +197,8 @@ pub fn waits_for(t: &Topic, is_member: impl Fn(&str) -> bool) -> Vec<String> {
     if t.state != TopicState::Open || t.kind == TopicKind::Goal {
         return vec![];
     }
-    if t.kind == TopicKind::Changes && t.to_check {
+    // Whoever asked looks again; when they have left the team, the draft's owner says it is done.
+    if t.kind == TopicKind::Changes && t.to_check && is_member(&t.asked_by) {
         return vec![t.asked_by.clone()];
     }
     let left: Vec<String> = t
@@ -204,6 +212,26 @@ pub fn waits_for(t: &Topic, is_member: impl Fn(&str) -> bool) -> Vec<String> {
         return vec![t.asked_by.clone()];
     }
     left
+}
+
+/// What came back to whoever raised it since they last saw it: a reply by someone else, or how
+/// someone else ended it. Without this a person who asked learns of an answer only by looking.
+pub fn news_at(t: &Topic) -> Option<DateTime<Utc>> {
+    let other = |who: &str| !same(who, &t.asked_by);
+    let said = t.replies.iter().filter(|r| other(&r.author)).map(|r| r.at);
+    let ended = t.outcome.iter().filter(|o| other(&o.by)).map(|o| o.at);
+    said.chain(ended)
+        .max()
+        .filter(|at| t.seen_at.is_none_or(|seen| *at > seen))
+}
+
+/// The newest thing whoever asked for changes added to them: `TopicAct::PassOn` names it, so an
+/// owner sends on only words they have read.
+pub fn last_added(t: &Topic) -> Option<Uuid> {
+    t.replies
+        .iter()
+        .rfind(|r| same(&r.author, &t.asked_by))
+        .map(|r| r.id)
 }
 
 /// Whose agent the topic still has something for: a question about an issue, theirs or their
@@ -286,8 +314,14 @@ pub enum TopicAct {
     },
     /// Taken back by whoever raised it.
     Withdraw,
-    /// Send the outcome, or the changes, to your own agent.
-    PassOn,
+    /// Send the outcome, or the changes, to your own agent. For changes, `read` is the newest
+    /// thing their asker added that you have read ([`last_added`]); refused when there is more.
+    PassOn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        read: Option<Uuid>,
+    },
+    /// Whoever raised it has read it up to `up_to`, the `news_at` they were shown.
+    Seen { up_to: DateTime<Utc> },
     /// The issues of a goal, all of them.
     SetIssues { issues: Vec<IssueRef> },
 }
@@ -303,7 +337,8 @@ impl TopicAct {
             Self::NotYet { .. } => "not_yet",
             Self::Done { .. } => "done",
             Self::Withdraw => "withdraw",
-            Self::PassOn => "pass_on",
+            Self::PassOn { .. } => "pass_on",
+            Self::Seen { .. } => "seen",
             Self::SetIssues { .. } => "set_issues",
         }
     }
@@ -316,9 +351,13 @@ pub fn act_refusal(t: &Topic, act: &TopicAct, who: &str) -> Option<&'static str>
     if let TopicAct::Reply { .. } = act {
         return None;
     }
-    if let TopicAct::PassOn = act {
+    if let TopicAct::Seen { .. } = act {
+        return (!same(&t.asked_by, who)).then_some(reason::NOT_YOURS);
+    }
+    if let TopicAct::PassOn { read } = act {
+        let more = t.kind == TopicKind::Changes && last_added(t) != *read;
         return match &t.pass_by {
-            Some(p) if same(p, who) => None,
+            Some(p) if same(p, who) => more.then_some(reason::REWORDED),
             Some(_) => Some(reason::NOT_YOURS),
             None => Some(reason::NOTHING_TO_PASS),
         };
@@ -346,8 +385,11 @@ pub fn act_refusal(t: &Topic, act: &TopicAct, who: &str) -> Option<&'static str>
         TopicAct::Agree { .. } | TopicAct::Made => asked,
         TopicAct::NotYet { .. } => raised,
         TopicAct::Reword { .. } => raised || asked,
-        // Only the person who asked for changes says they are made.
-        TopicAct::Done { .. } if t.kind == K::Changes => raised,
+        // The person who asked for changes says they are made, or, when they have left the team,
+        // whoever it waits for in their place.
+        TopicAct::Done { .. } if t.kind == K::Changes => {
+            raised || (t.to_check && t.waits_for.iter().any(|p| same(p, who)))
+        }
         TopicAct::Done { .. } if t.kind == K::Review => asked,
         _ => true,
     };
@@ -585,6 +627,8 @@ mod tests {
             pass_by: None,
             to_check: false,
             replies: vec![],
+            seen_at: None,
+            news_at: None,
         }
     }
 
@@ -649,6 +693,70 @@ mod tests {
         assert_eq!(pass_by(&t), None);
     }
 
+    #[test]
+    fn what_came_back_is_news_to_whoever_raised_it_until_they_have_seen_it() {
+        let mut t = topic(TopicKind::Question);
+        assert_eq!(news_at(&t), None);
+        let at = |m| t.at + chrono::Duration::minutes(m);
+        let (one, two, three) = (at(1), at(2), at(3));
+        let say = |author: &str, at| TopicReply {
+            id: Uuid::new_v4(),
+            author: author.into(),
+            text: "x".into(),
+            at,
+        };
+        t.replies = vec![say("ADA", one)];
+        assert_eq!(news_at(&t), None, "her own words");
+        t.replies.push(say("bob", two));
+        assert_eq!(news_at(&t), Some(two));
+        t.seen_at = Some(two);
+        assert_eq!(news_at(&t), None, "seen");
+        t.outcome = Some(TopicOutcome {
+            option: None,
+            text: Some("Two.".into()),
+            by: "bob".into(),
+            at: three,
+        });
+        assert_eq!(news_at(&t), Some(three), "the answer is newer");
+        let seen = TopicAct::Seen { up_to: three };
+        assert_eq!(act_refusal(&t, &seen, "Ada"), None);
+        assert_eq!(act_refusal(&t, &seen, "bob"), Some(reason::NOT_YOURS));
+    }
+
+    /// Bob made what ada asked for, and ada left the team: bob can say it is done, and nobody else.
+    #[test]
+    fn changes_whose_asker_left_end_with_the_drafts_owner() {
+        let mut t = topic(TopicKind::Changes);
+        t.asked_of = vec!["bob".into()];
+        t.to_check = true;
+        let done = TopicAct::Done { text: None };
+        t.waits_for = waits_for(&t, |_| true);
+        assert_eq!(act_refusal(&t, &done, "bob"), Some(reason::NOT_YOURS));
+        t.waits_for = waits_for(&t, |p| p != "ada");
+        assert_eq!(t.waits_for, ["bob"]);
+        assert_eq!(act_refusal(&t, &done, "bob"), None);
+        assert_eq!(act_refusal(&t, &done, "cy"), Some(reason::NOT_YOURS));
+    }
+
+    #[test]
+    fn changes_are_sent_on_only_as_they_were_read() {
+        let mut t = topic(TopicKind::Changes);
+        t.asked_of = vec!["bob".into()];
+        t.pass_by = pass_by(&t);
+        let send = |read| act_refusal(&t, &TopicAct::PassOn { read }, "bob");
+        assert_eq!(send(None), None);
+        let id = Uuid::from_u128(9);
+        t.replies = vec![TopicReply {
+            id,
+            author: "ada".into(),
+            text: "And drop the index.".into(),
+            at: t.at,
+        }];
+        let send = |read| act_refusal(&t, &TopicAct::PassOn { read }, "bob");
+        assert_eq!(send(None), Some(reason::REWORDED));
+        assert_eq!(send(Some(id)), None);
+    }
+
     /// Every act by the person who raised it, one it was put to and a bystander, per kind.
     #[test]
     fn who_may_do_what() {
@@ -695,7 +803,7 @@ mod tests {
             ),
             (
                 K::Goal,
-                TopicAct::PassOn,
+                TopicAct::PassOn { read: None },
                 Some(reason::NOTHING_TO_PASS),
                 Some(reason::NOTHING_TO_PASS),
                 Some(reason::NOTHING_TO_PASS),

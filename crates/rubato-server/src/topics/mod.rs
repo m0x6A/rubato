@@ -8,7 +8,7 @@
 //! for is derived on every read (`rubato_protocol::topic::waits_for`), never stored, and no topic
 //! is an input to progress. Names `auth`, `tenants` (who is in the team), `launch` (whose launch
 //! asked), `plan_drafts` (whose draft, and its newest revision), `rooms` (unread rooms, call-in
-//! requests, the talk before the plan) and `session_messages` (passing on). `approve`,
+//! requests, the talk before the plan) and `session_messages` (passing on). `admin`, `approve`,
 //! `plan_status` and `companion_link` name it.
 
 mod acts;
@@ -19,6 +19,6 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use acts::{on_approved, on_question, open_changes, record_gauges};
+pub use acts::{leave_person, on_approved, on_question, open_changes, record_gauges};
 pub use context::team_context;
 pub use handlers::{act, list, raise};

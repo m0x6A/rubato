@@ -259,6 +259,31 @@ async function main() {
   }
   // An issue is Designed as soon as its plan is pushed, which is before the session's last
   // hooks. Wait for the sessions to finish too, or the checks below race the Stop hook.
+  // What the team settled is there when an agent reads it first (ADR 0093, #400): not a poll tick
+  // (5 s here, a minute in use) after the launch, but as soon as the server hears of it.
+  type McpServer = { url: string; headers: Record<string, string> };
+  const mcpServers = () => globSync(`${T}/state/launches/*/mcp.json`).map((f) => Object.values((JSON.parse(readFileSync(f, "utf8")) as { mcpServers: Record<string, McpServer> }).mcpServers)[0]!);
+  const mcpCall = async (to: McpServer, id: number, name: string, args: object) => {
+    const r = await fetch(to.url, {
+      method: "POST",
+      headers: { ...to.headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
+    });
+    return await r.text();
+  };
+  {
+    const from = Date.now();
+    await waitFor("each launched agent can read the team's context", 20_000, async () => {
+      const answers = await Promise.all(mcpServers().map((s) => mcpCall(s, 4, "team_context", {})));
+      return answers.length === issues.length && answers.every((a) => a.includes("known") && !a.includes("unknown")) ? true : null;
+    });
+    const ms = Date.now() - from;
+    checks.reach("agent-question", 1);
+    log(`team context: readable ${ms} ms after the launches`);
+    if (ms > 2500) {
+      checks.problem("agent-question", `a launched agent read "unknown" for ${ms} ms: it waited for the poll`);
+    }
+  }
   const standinGlob = `${T}/repos/*-worktrees/**/.claude-standin.log`;
   const finished = () => globSync(standinGlob).filter((f) => /^(DONE|ERROR)/m.test(readFileSync(f, "utf8"))).length;
   // Designed can come from the draft (ADR 0053) before the server's next poll reads the plan on
@@ -330,18 +355,10 @@ async function main() {
   // An agent's question, end to end (ADR 0093): asked with the mcp.json its launch got, answered
   // by its owner in Rubato, and typed into its session once.
   {
-    type Server = { url: string; headers: Record<string, string> };
-    const servers = globSync(`${T}/state/launches/*/mcp.json`).map((f) => Object.values((JSON.parse(readFileSync(f, "utf8")) as { mcpServers: Record<string, Server> }).mcpServers)[0]!);
+    const servers = mcpServers();
     const server = servers[0] ?? fail("no launch has an mcp.json");
     const question = "Does the consumer cache a token's answer?";
-    const call = async (id: number, name: string, args: object, to: Server = server) => {
-      const r = await fetch(to.url, {
-        method: "POST",
-        headers: { ...to.headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
-      });
-      return await r.text();
-    };
+    const call = (id: number, name: string, args: object, to: McpServer = server) => mcpCall(to, id, name, args);
     // Three launches in a row: each session is known to the companion that started it.
     for (const s of servers) {
       checks.reach("agent-question", 1);

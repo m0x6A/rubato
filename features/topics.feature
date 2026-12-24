@@ -27,6 +27,13 @@ Feature: Working things out together
     Then the top bar and the tab's title say how many wait
     And each is dealt with there or is one press away
 
+  @topics.hear-back
+  Scenario: A person hears that their question was answered
+    Given a question a person asked a teammate
+    When the person opens Needs you
+    Then they see that they wait for the teammate
+    And when the teammate has answered, the answer waits for the person until they have seen it
+
   @topics.goal
   Scenario: A goal over several issues
     Given an issue

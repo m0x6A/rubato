@@ -616,6 +616,16 @@ pub async fn in_any_tenant(conn: &mut SqliteConnection, github_id: i64) -> Resul
     Ok(n > 0)
 }
 
+/// Every member's login, inside the caller's transaction.
+pub async fn member_names(conn: &mut SqliteConnection, tenant: &str) -> Result<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT login FROM tenant_members WHERE tenant_id = ?")
+            .bind(tenant)
+            .fetch_all(&mut *conn)
+            .await?,
+    )
+}
+
 /// A member's login as last seen, for what a removal ends by login.
 pub async fn member_login(
     conn: &mut SqliteConnection,
