@@ -166,6 +166,20 @@ impl Slots {
 
 pub type App = Arc<AppState>;
 
+/// Every repo these maps name, once each, in their order.
+pub fn repos_named_by<'a>(maps: impl IntoIterator<Item = &'a Arc<LoadedMap>>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for m in maps {
+        for r in m.map.repos_named() {
+            if seen.insert(r.to_ascii_lowercase()) {
+                out.push(r.to_string());
+            }
+        }
+    }
+    out
+}
+
 impl AppState {
     /// A server with one GitHub context: a personal token, local repositories or the fake.
     pub fn new(db: SqlitePool, config: Config, github: Arc<dyn GitHubApi>) -> App {
@@ -451,17 +465,7 @@ impl AppState {
 
     /// Every distinct repo the loaded maps name, each once (ADR 0048), in order.
     pub async fn union_repos(&self) -> Vec<String> {
-        let maps = self.maps.read().await;
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        for m in maps.values() {
-            for r in m.map.repos_named() {
-                if seen.insert(r.to_ascii_lowercase()) {
-                    out.push(r.to_string());
-                }
-            }
-        }
-        out
+        repos_named_by(self.maps.read().await.values())
     }
 
     /// Tell every browser something changed; they refetch the overview. One `info` line per
