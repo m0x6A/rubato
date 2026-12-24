@@ -330,30 +330,28 @@ fn exposure(
     Ok(warnings)
 }
 
-/// The GitHub App the server acts as (ADR 0022). All three settings or none.
+/// The GitHub App the server acts as (ADR 0022). Both settings or none. Which installations it
+/// acts for is the tenants' (ADR 0087), not a setting.
 #[derive(Clone, PartialEq, Eq)]
 pub struct GitHubApp {
     pub app_id: u64,
     /// The private key, PEM text.
     pub private_key: String,
-    pub installation_id: u64,
 }
 
 impl std::fmt::Debug for GitHubApp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GitHubApp")
             .field("app_id", &self.app_id)
-            .field("installation_id", &self.installation_id)
             .finish_non_exhaustive()
     }
 }
 
-/// Read the App settings: all of id, key and installation, or none of them.
+/// Read the App settings: id and key, or neither.
 fn github_app(
     id: Option<String>,
     key: Option<String>,
     key_file: Option<String>,
-    installation: Option<String>,
 ) -> Result<Option<GitHubApp>> {
     let key = match (key, key_file) {
         (Some(k), _) => Some(k.replace("\\n", "\n")),
@@ -363,19 +361,26 @@ fn github_app(
         ),
         (None, None) => None,
     };
-    match (id, key, installation) {
-        (None, None, None) => Ok(None),
-        (Some(id), Some(private_key), Some(installation)) => Ok(Some(GitHubApp {
+    match (id, key) {
+        (None, None) => Ok(None),
+        (Some(id), Some(private_key)) => Ok(Some(GitHubApp {
             app_id: id.parse().context("RUBATO_GITHUB_APP_ID is not a number")?,
             private_key,
-            installation_id: installation
-                .parse()
-                .context("RUBATO_GITHUB_APP_INSTALLATION_ID is not a number")?,
         })),
         _ => anyhow::bail!(
-            "the GitHub App needs RUBATO_GITHUB_APP_ID, RUBATO_GITHUB_APP_PRIVATE_KEY (or _FILE) and RUBATO_GITHUB_APP_INSTALLATION_ID together"
+            "the GitHub App needs RUBATO_GITHUB_APP_ID and RUBATO_GITHUB_APP_PRIVATE_KEY (or _FILE) together"
         ),
     }
+}
+
+/// The installation the first start attaches to tenant `default`. After that the database holds
+/// installations (ADR 0087), so it may be left out.
+fn seed_installation(id: Option<String>) -> Result<Option<u64>> {
+    id.map(|v| {
+        v.parse()
+            .context("RUBATO_GITHUB_APP_INSTALLATION_ID is not a number")
+    })
+    .transpose()
 }
 
 /// The key user-to-server tokens are encrypted with (`RUBATO_TOKEN_KEY`, 64 hex characters,
@@ -469,6 +474,8 @@ pub struct Config {
     /// The GitHub App the server acts as. When set it replaces `github_token`, and a session
     /// needs a team record (ADR 0022).
     pub github_app: Option<GitHubApp>,
+    /// `RUBATO_GITHUB_APP_INSTALLATION_ID`: read by the first start only (ADR 0087).
+    pub seed_installation: Option<u64>,
     /// Another GitHub than github.com: the REST API root (`RUBATO_GITHUB_API_URL`) and the web
     /// root that serves the OAuth pages (`RUBATO_GITHUB_WEB_URL`). For a GitHub Enterprise
     /// Server, and for the stand-in of the browser tests. Unset means github.com.
@@ -749,8 +756,8 @@ impl Config {
                 env("RUBATO_GITHUB_APP_ID"),
                 env("RUBATO_GITHUB_APP_PRIVATE_KEY"),
                 env("RUBATO_GITHUB_APP_PRIVATE_KEY_FILE"),
-                env("RUBATO_GITHUB_APP_INSTALLATION_ID"),
             )?,
+            seed_installation: seed_installation(env("RUBATO_GITHUB_APP_INSTALLATION_ID"))?,
             github_api_url: env("RUBATO_GITHUB_API_URL").map(trim_slash),
             github_web_url: env("RUBATO_GITHUB_WEB_URL").map(trim_slash),
             dev_issues: env("RUBATO_DEV_ISSUES").map(PathBuf::from),
@@ -1025,6 +1032,7 @@ impl Config {
             token_key: None,
             github_token: None,
             github_app: None,
+            seed_installation: None,
             github_api_url: None,
             github_web_url: None,
             dev_issues: None,
@@ -1815,7 +1823,6 @@ mod tests {
         c.github_app = Some(GitHubApp {
             app_id: 1,
             private_key: "k".into(),
-            installation_id: 2,
         });
         assert!(!c.oauth_without_app());
     }
@@ -1878,13 +1885,13 @@ mod tests {
     }
 
     #[test]
-    fn the_app_needs_all_three_settings_or_none() {
+    fn the_app_needs_id_and_key_or_neither() {
         let s = |v: &str| Some(v.to_owned());
-        assert_eq!(github_app(None, None, None, None).unwrap(), None);
-        let app = github_app(s("12"), s("-----BEGIN\\nKEY"), None, s("34"))
+        assert_eq!(github_app(None, None, None).unwrap(), None);
+        let app = github_app(s("12"), s("-----BEGIN\\nKEY"), None)
             .unwrap()
             .unwrap();
-        assert_eq!((app.app_id, app.installation_id), (12, 34));
+        assert_eq!(app.app_id, 12);
         assert_eq!(
             app.private_key, "-----BEGIN\nKEY",
             "escaped newlines are read"
@@ -1894,13 +1901,21 @@ mod tests {
             "the key is not printed"
         );
         for partial in [
-            github_app(s("12"), None, None, None),
-            github_app(None, s("k"), None, s("34")),
-            github_app(s("12"), s("k"), None, None),
+            github_app(s("12"), None, None),
+            github_app(None, s("k"), None),
         ] {
             assert!(partial.unwrap_err().to_string().contains("together"));
         }
-        assert!(github_app(s("x"), s("k"), None, s("34")).is_err());
+        assert!(github_app(s("x"), s("k"), None).is_err());
+    }
+
+    /// The database holds installations once there is a tenant: a server whose `.env` no longer
+    /// names one still starts.
+    #[test]
+    fn the_installation_is_optional_and_a_number() {
+        assert_eq!(seed_installation(None).unwrap(), None);
+        assert_eq!(seed_installation(Some("34".into())).unwrap(), Some(34));
+        assert!(seed_installation(Some("x".into())).is_err());
     }
 
     #[test]

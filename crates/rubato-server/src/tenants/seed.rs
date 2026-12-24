@@ -31,11 +31,11 @@ pub struct Seeded {
 pub async fn start(app: &App) -> Result<Seeded> {
     let seeded = seed(app).await?;
     if seeded.tenant.is_none()
-        && let Some(gh) = &app.config.github_app
+        && let Some(installation_id) = app.config.seed_installation
     {
         tracing::warn!(
-            installation_id = gh.installation_id,
-            "RUBATO_GITHUB_APP_INSTALLATION_ID is still set; tenants hold installations now and the database owns them (ADR 0087)"
+            installation_id,
+            "RUBATO_GITHUB_APP_INSTALLATION_ID is still set and not used: tenants hold installations now and the database owns them (ADR 0087); it can be removed"
         );
     }
     Ok(seeded)
@@ -50,7 +50,7 @@ async fn seed(app: &App) -> Result<Seeded> {
     }
     let created = store::create_tenant(&mut tx, DEFAULT_TENANT, "Default", "seed", now).await?;
     anyhow::ensure!(created.is_ok(), "seeding tenant default: {:?}", created);
-    let installation = app.config.github_app.as_ref().map(|a| a.installation_id);
+    let installation = app.config.seed_installation;
     if let Some(id) = installation {
         let attached = store::attach_installation(&mut tx, DEFAULT_TENANT, id, "seed", now).await?;
         anyhow::ensure!(attached.is_ok(), "seeding installation {id}: {attached:?}");

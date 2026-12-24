@@ -69,9 +69,8 @@ mod tests {
         let app = crate::kernel::config::GitHubApp {
             app_id: 12,
             private_key: app::tests::test_key(),
-            installation_id: 34,
         };
-        let installation = Octo::for_installation(&app, Some(&base)).unwrap();
+        let installation = Octo::for_installation(&app, 34, Some(&base)).unwrap();
         assert!(installation.can_write() && installation.is_installation());
         assert_eq!(
             installation.installation_repos().await.unwrap(),

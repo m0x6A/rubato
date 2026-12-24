@@ -43,11 +43,10 @@ async fn user(app: &App, login: &str, id: Option<i64>, session_days_ago: Option<
     }
 }
 
-fn app_cfg(installation_id: u64) -> GitHubApp {
+fn app_cfg() -> GitHubApp {
     GitHubApp {
         app_id: 1,
         private_key: "unused".into(),
-        installation_id,
     }
 }
 
@@ -294,7 +293,8 @@ async fn a_login_refreshes_the_members_login_and_marks_them_joined() {
 #[tokio::test]
 async fn the_seed_makes_default_from_the_server_as_it_was() {
     let (app, _t) = server(|c| {
-        c.github_app = Some(app_cfg(4242));
+        c.github_app = Some(app_cfg());
+        c.seed_installation = Some(4242);
         c.operators = vec![100];
     })
     .await;
@@ -323,11 +323,19 @@ async fn the_seed_makes_default_from_the_server_as_it_was() {
 
 #[tokio::test]
 async fn the_seed_runs_once() {
-    let (app, _t) = server(|c| c.github_app = Some(app_cfg(4242))).await;
+    let (app, _t) = server(|c| {
+        c.github_app = Some(app_cfg());
+        c.seed_installation = Some(4242);
+    })
+    .await;
     assert!(start(&app).await.unwrap().tenant.is_some());
     user(&app, "late", Some(5), Some(0)).await;
     let again = start(&app).await.unwrap();
     assert_eq!(again, super::Seeded::default());
+    assert_eq!(
+        store::installations_of(&app.db, "default").await.unwrap(),
+        [4242]
+    );
     assert_eq!(store::role_of(&app.db, "default", 5).await.unwrap(), None);
 }
 

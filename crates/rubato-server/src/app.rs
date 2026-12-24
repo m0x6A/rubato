@@ -1204,7 +1204,6 @@ mod tests {
         cfg.github_app = Some(GitHubApp {
             app_id: 1,
             private_key: "unused".into(),
-            installation_id: 2,
         });
         let (reader2, metrics2) = metric_reader::start();
         let mut gated = AppState::new(pool2, cfg, Arc::new(FakeGitHub::new()));

@@ -1007,9 +1007,13 @@ impl Octo {
 
     /// A client acting as the installation of a GitHub App (ADR 0022). Call from inside the
     /// runtime. The settings are checked by `kernel::github::check_app` before this is used.
-    pub fn for_installation(app: &GitHubApp, base_uri: Option<&str>) -> Result<Self> {
+    pub fn for_installation(
+        app: &GitHubApp,
+        installation_id: u64,
+        base_uri: Option<&str>,
+    ) -> Result<Self> {
         let crab = app_client(app, base_uri, READ_TIMEOUT)?;
-        let id = octocrab::models::InstallationId(app.installation_id);
+        let id = octocrab::models::InstallationId(installation_id);
         let no_retry = app_client_with(app, base_uri, READ_TIMEOUT, false)?.installation(id)?;
         Ok(Self {
             client: crab.installation(id)?,
@@ -1018,7 +1022,7 @@ impl Octo {
             as_app: Some(AsApp {
                 app: crab,
                 no_retry,
-                installation_id: app.installation_id,
+                installation_id,
             }),
             issues_write: Default::default(),
             app_login: Default::default(),
@@ -2072,7 +2076,6 @@ mod tests {
         let app = GitHubApp {
             app_id: 12,
             private_key: super::super::app::tests::test_key(),
-            installation_id: 34,
         };
         let base = format!("http://{addr}");
         let read = Duration::from_millis(400);

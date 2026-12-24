@@ -67,7 +67,7 @@ export GITHUB_CLIENT_ID=...            # the App's client id, from step 2
 export GITHUB_CLIENT_SECRET=...
 export RUBATO_GITHUB_APP_ID=...
 export RUBATO_GITHUB_APP_PRIVATE_KEY_FILE=/path/to/the-app.private-key.pem
-export RUBATO_GITHUB_APP_INSTALLATION_ID=...   # from step 3; read once, to make tenant `default`
+export RUBATO_GITHUB_APP_INSTALLATION_ID=...   # from step 3; read by the first start only, then it can go
 export RUBATO_OPERATORS=...            # your GitHub user id: gh api user --jq .id
 # Optional: lets people accept a plan from Rubato, posted as themselves (ADR 0030). Keep it
 # secret and stable: rotating it makes every stored token unreadable (everyone logs in again).

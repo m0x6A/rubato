@@ -44,7 +44,6 @@ sha2 = "0.10"
 hmac = "0.12"
 aes-gcm = "0.10"
 rand = "0.9"
-clap = { version = "4", features = ["derive", "env"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 tracing-opentelemetry = "0.34"
