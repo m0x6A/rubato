@@ -13,7 +13,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, Duration, Utc};
 use rubato_protocol::room::ISSUE_ROOM;
-use rubato_protocol::{IssueRef, RoomKey, UnreadRoom, WaitingCall, WebResource};
+use rubato_protocol::{IssueRef, RoomKey, SessionStatus, UnreadRoom, WaitingCall, WebResource};
 use sqlx::Row;
 use std::collections::HashMap;
 
@@ -23,7 +23,8 @@ const TALK_MAX: i64 = 200;
 /// Messages older than this are no news to anyone.
 const NEWS_DAYS: i64 = 30;
 
-/// `login` has read `room` up to `at`, and with it the issue's own room, which it shows first.
+/// `login` has read `room` up to `at`, and with it every other room of the issue: its own, which
+/// is shown first, and those of branches it was worked on before, which no view opens any more.
 pub(super) async fn mark(
     app: &App,
     t: &TenantId,
@@ -31,7 +32,20 @@ pub(super) async fn mark(
     room: &RoomKey,
     at: DateTime<Utc>,
 ) -> Result<()> {
-    for branch in [room.branch.as_str(), ISSUE_ROOM] {
+    let mut branches: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT branch FROM room_messages WHERE tenant_id = ? AND repo = ? AND number = ?",
+    )
+    .bind(t.as_str())
+    .bind(&room.repo)
+    .bind(room.number as i64)
+    .fetch_all(&app.db)
+    .await?;
+    for b in [room.branch.as_str(), ISSUE_ROOM] {
+        if !branches.iter().any(|x| x == b) {
+            branches.push(b.to_owned());
+        }
+    }
+    for branch in &branches {
         sqlx::query(
             "INSERT INTO room_reads (tenant_id, login, repo, number, branch, read_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, login, repo, number, branch) DO UPDATE SET read_at = excluded.read_at",
         )
@@ -135,14 +149,31 @@ pub async fn unread_for(app: &App, t: &TenantId, login: &str) -> Result<Vec<Unre
     let mut out: Vec<UnreadRoom> = rooms
         .into_values()
         .filter_map(|(part, u)| u.filter(|_| part))
+        // A repository that left the tenant has no room anyone can open.
+        .filter(|u| here(app, t, &u.room.repo))
         .collect();
     out.sort_by_key(|u| std::cmp::Reverse(u.last_at));
     Ok(out)
 }
 
-/// Requests to call `login`'s agent into a room that they have not answered, oldest first.
+fn here(app: &App, t: &TenantId, repo: &str) -> bool {
+    app.repo_tenant(repo).is_ok_and(|r| r == *t)
+}
+
+/// Requests to call `login`'s agent into a room that they have not answered, oldest first. One
+/// whose session has ended has no agent left to call.
 pub async fn calls_for(app: &App, t: &TenantId, login: &str) -> Result<Vec<WaitingCall>> {
-    super::agents::pending_of(&app.db, t, login).await
+    let mut out = super::agents::pending_of(&app.db, t, login).await?;
+    if !out.is_empty() {
+        let sessions = app.latest_sessions();
+        out.retain(|c| {
+            here(app, t, &c.room.repo)
+                && sessions.iter().any(|s| {
+                    s.launch_id == Some(c.request.launch_id) && s.status != SessionStatus::Ended
+                })
+        });
+    }
+    Ok(out)
 }
 
 /// What people said in the issue's own room before `until`, oldest first: what a session

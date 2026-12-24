@@ -15,8 +15,8 @@ pub use seed::{DEFAULT_TENANT, Seeded, start};
 pub use store::{
     InstallationRow, Outcome, Refused, Removed, Synced, TenantRow, add_member, attach_installation,
     attached, create_tenant, delete_tenant, detach_installation, detached, drop_tombstones,
-    in_any_tenant, installation_rows, installations_of, live_repos_of, member_login, members,
-    note_login, remove_member, role_of, set_account, set_role, set_suspended, sync_repos,
+    in_any_tenant, installation_rows, installations_of, live_repos_of, member_login, member_names,
+    members, note_login, remove_member, role_of, set_account, set_role, set_suspended, sync_repos,
     tenant_exists, tenant_rows, tenants_of,
 };
 

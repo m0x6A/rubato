@@ -363,3 +363,33 @@ async fn an_issue_in_two_workspaces_is_read_from_the_launchs_own() {
         "the launch's workspace is default"
     );
 }
+
+/// A launch no tick has looked at is new, and wakes the task that tells it: its agent reads the
+/// team's context before it plans, not a poll interval later.
+#[tokio::test]
+async fn a_new_launch_is_told_without_waiting_for_the_poll() {
+    let mut h = h(&[capability::AGENT_MCP, capability::TOPICS]).await;
+    let woken = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        h.app.topics_changed.notified(),
+    );
+    assert!(woken.await.is_ok(), "the snapshot with the launch wakes it");
+    assert!(has_new(&h.app));
+    on_tick(&h.app, &built(summary())).await;
+    assert!(h.pushed()[0].team.is_some());
+    assert!(!has_new(&h.app));
+
+    // The same launch again is no news; one without a summary is looked at once, not for ever.
+    let mut sessions = h.app.latest_sessions();
+    h.app.set_sessions(C, sessions.clone());
+    let again = tokio::time::timeout(
+        std::time::Duration::from_millis(50),
+        h.app.topics_changed.notified(),
+    );
+    assert!(again.await.is_err(), "nothing new");
+    sessions[0].launch_id = Some(Uuid::from_u128(77));
+    h.app.set_sessions(C, sessions);
+    assert!(has_new(&h.app));
+    on_tick(&h.app, &built(summary())).await;
+    assert!(!has_new(&h.app));
+}

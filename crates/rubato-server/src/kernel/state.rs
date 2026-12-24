@@ -99,7 +99,8 @@ pub struct AppState {
     /// the web can say "upgrade the companion" while it is away. In memory only.
     pub companion_caps: Mutex<HashMap<Uuid, Vec<String>>>,
     pub web_tx: broadcast::Sender<WebEvent>,
-    /// A topic or a room changed: the launched agents' part of it is sent again (ADR 0093). One
+    /// A topic or a room changed, or a companion reported a launch it did not have: what the
+    /// launched agents may read of it is sent again (ADR 0093). One
     /// waiter; changes while it works count as one.
     pub topics_changed: tokio::sync::Notify,
     /// Which workspaces this server holds, in switcher order, and where the list came from
@@ -164,6 +165,20 @@ impl Slots {
 }
 
 pub type App = Arc<AppState>;
+
+/// Every repo these maps name, once each, in their order.
+pub fn repos_named_by<'a>(maps: impl IntoIterator<Item = &'a Arc<LoadedMap>>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for m in maps {
+        for r in m.map.repos_named() {
+            if seen.insert(r.to_ascii_lowercase()) {
+                out.push(r.to_string());
+            }
+        }
+    }
+    out
+}
 
 impl AppState {
     /// A server with one GitHub context: a personal token, local repositories or the fake.
@@ -380,9 +395,19 @@ impl AppState {
         *self.speech.write().unwrap() = s;
     }
 
-    /// A companion's latest snapshot replaces its earlier one.
+    /// A companion's latest snapshot replaces its earlier one. A launch that was not in it wakes
+    /// whoever tells launched agents what the team settled: they read it before they plan, not a
+    /// poll tick later.
     pub fn set_sessions(&self, companion_id: Uuid, sessions: Vec<SessionState>) {
-        self.sessions.lock().unwrap().insert(companion_id, sessions);
+        let now: Vec<Uuid> = sessions.iter().filter_map(|s| s.launch_id).collect();
+        let had = self.sessions.lock().unwrap().insert(companion_id, sessions);
+        let known = |l: &Uuid| {
+            had.as_ref()
+                .is_some_and(|h| h.iter().any(|s| s.launch_id == Some(*l)))
+        };
+        if !now.iter().all(known) {
+            self.topics_changed.notify_one();
+        }
     }
 
     /// Every session of every companion's latest snapshot.
@@ -440,17 +465,7 @@ impl AppState {
 
     /// Every distinct repo the loaded maps name, each once (ADR 0048), in order.
     pub async fn union_repos(&self) -> Vec<String> {
-        let maps = self.maps.read().await;
-        let mut seen = BTreeSet::new();
-        let mut out = Vec::new();
-        for m in maps.values() {
-            for r in m.map.repos_named() {
-                if seen.insert(r.to_ascii_lowercase()) {
-                    out.push(r.to_string());
-                }
-            }
-        }
-        out
+        repos_named_by(self.maps.read().await.values())
     }
 
     /// Tell every browser something changed; they refetch the overview. One `info` line per

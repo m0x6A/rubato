@@ -61,6 +61,8 @@ pub struct Tick {
     pub unchanged: Vec<String>,
     pub failed: Vec<(String, &'static str)>,
     pub removed: Vec<String>,
+    /// The workspaces whose maps the tick saw.
+    pub maps: BTreeSet<crate::kernel::tenancy::WsKey>,
 }
 
 impl Tick {
@@ -279,7 +281,20 @@ pub async fn tick(app: &App) -> Tick {
     let Some(store) = super::store(app) else {
         return tick;
     };
-    let named = app.union_repos().await;
+    // Read once: a map that loads while this tick runs is the next tick's, whole. Read twice, a
+    // tick could build a workspace and miss its repositories (#355).
+    let maps: Vec<(
+        crate::kernel::tenancy::WsKey,
+        std::sync::Arc<crate::kernel::state::LoadedMap>,
+    )> = app
+        .maps
+        .read()
+        .await
+        .iter()
+        .map(|(ws, m)| (ws.clone(), m.clone()))
+        .collect();
+    tick.maps = maps.iter().map(|(ws, _)| ws.clone()).collect();
+    let named = crate::kernel::state::repos_named_by(maps.iter().map(|(_, m)| m));
     // Every tenant's: a repository uncovered in the tenant that names it is not built.
     let mut uncovered: BTreeSet<String> = BTreeSet::new();
     for t in &app.tenants() {
@@ -303,16 +318,6 @@ pub async fn tick(app: &App) -> Tick {
         wanted.insert(key);
     }
     // What the server itself holds: each workspace's map and pins, and the team's shared facts.
-    let maps: Vec<(
-        crate::kernel::tenancy::WsKey,
-        std::sync::Arc<crate::kernel::state::LoadedMap>,
-    )> = app
-        .maps
-        .read()
-        .await
-        .iter()
-        .map(|(ws, m)| (ws.clone(), m.clone()))
-        .collect();
     for (ws, loaded) in &maps {
         let key = source_key::workspace(ws.tenant().as_str(), ws.ws());
         let built = match crate::pins::list(&app.db, ws).await {
@@ -598,21 +603,34 @@ async fn team_input(
     })
 }
 
-/// How soon the timer looks again while no map has loaded: at start the maps may still be on
+/// How soon the timer looks again while a map is missing: at start the maps may still be on
 /// their way, and a server that waited a whole interval for them would show no graph for it.
 const NO_MAP_RETRY: Duration = Duration::from_secs(5);
+
+/// How long until the next tick: soon while the last one saw no map, or a map has loaded that it
+/// did not see. What it saw decides, not whether one is loaded now: a map that loaded while the
+/// tick ran would otherwise wait a whole interval, and every companion's copy with it (#355).
+pub(super) async fn wait_after(app: &App, ticked: &Tick, every: Duration) -> Duration {
+    let missed = !app
+        .maps
+        .read()
+        .await
+        .keys()
+        .all(|ws| ticked.maps.contains(ws));
+    if ticked.maps.is_empty() || missed {
+        every.min(NO_MAP_RETRY)
+    } else {
+        every
+    }
+}
 
 /// The timer: a tick at start, then one every `every`, until shutdown. While no map is loaded
 /// it looks again after a few seconds. It never ends on an error; a failing source is a
 /// recorded failure, not a dead task.
 pub async fn run(app: App, every: Duration, mut shutdown: tokio::sync::watch::Receiver<bool>) {
     loop {
-        tick(&app).await;
-        let wait = if app.maps.read().await.is_empty() {
-            every.min(NO_MAP_RETRY)
-        } else {
-            every
-        };
+        let ticked = tick(&app).await;
+        let wait = wait_after(&app, &ticked, every).await;
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = shutdown.changed() => return,

@@ -143,7 +143,8 @@ pub(super) async fn apply(
                 return Ok(Err(reason::CLOSED));
             }
         }
-        TopicAct::PassOn => {
+        TopicAct::Seen { up_to } => store::seen(&app.db, t, one.id, (*up_to).min(now)).await?,
+        TopicAct::PassOn { .. } => {
             return Ok(match pass_on(app, t, one, who).await? {
                 Some(delivered) => Ok(Some(delivered)),
                 None => Err(reason::NOTHING_TO_PASS),
@@ -189,6 +190,19 @@ pub(super) fn added(one: &Topic) -> impl Iterator<Item = &str> {
         .map(|r| r.text.as_str())
 }
 
+/// What the agent is told, in at most `max` characters: a text that had to be cut says so and
+/// where the whole of it is, so nobody takes a part for all.
+pub(super) fn bounded_message(one: &Topic, max: usize) -> String {
+    const CUT: &str = "\n\n(Cut here: call team_context for all of it.)";
+    let whole = message(one);
+    if whole.chars().count() <= max {
+        return whole;
+    }
+    let keep = max.saturating_sub(CUT.chars().count());
+    let part: String = whole.chars().take(keep).collect();
+    format!("{part}{CUT}")
+}
+
 /// What the agent is told, as its owner's own message.
 pub(super) fn message(one: &Topic) -> String {
     match one.kind {
@@ -210,11 +224,12 @@ pub(super) fn message(one: &Topic) -> String {
                 head.push('\n');
             }
             head.push_str(&one.text);
+            // The newest first: it is why the owner sends it again.
+            for a in added(one).collect::<Vec<_>>().into_iter().rev() {
+                head.push_str(&format!("\n\nAdded: {a}"));
+            }
             if let Some(w) = &one.why {
                 head.push_str(&format!("\n\nWhy: {w}"));
-            }
-            for a in added(one) {
-                head.push_str(&format!("\n\nAdded: {a}"));
             }
             head
         }
@@ -267,7 +282,7 @@ async fn send(app: &App, one: &Topic, who: &str) -> Result<bool> {
         }
         let max = app.config.limits.session_message_max_chars as usize;
         let kind = SessionMessageKind::Chat {
-            text: message(one).chars().take(max).collect(),
+            text: bounded_message(one, max),
             author: who.to_owned(),
         };
         return Ok(session_messages::enqueue(
@@ -360,11 +375,24 @@ pub async fn on_question(
         pass_by: None,
         to_check: false,
         replies: vec![],
+        seen_at: None,
+        news_at: None,
     };
     if store::insert(&app.db, &ws, &one).await? {
         told(app, ws.tenant(), &one, "raise", &target.user);
     }
     Ok(Ok(target.issue))
+}
+
+/// Someone left the team: agreements that waited for them alone are reached. In the removal's own
+/// transaction, with who is left. Returns how many.
+pub async fn leave_person(
+    conn: &mut sqlx::SqliteConnection,
+    t: &TenantId,
+    members: &[String],
+    at: chrono::DateTime<chrono::Utc>,
+) -> Result<u64> {
+    store::settle_without(conn, t, members, at).await
 }
 
 /// The open requests for changes to the draft on `branch`, and who asked: an approval stops at

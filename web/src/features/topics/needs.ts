@@ -24,9 +24,11 @@ export interface Needs {
   you: Need[];
   /** Any member may do it. */
   anyone: Need[];
+  /** What this person raised that waits for others: nothing to do, and worth knowing. */
+  others: Need[];
 }
 
-const NONE: Needs = { you: [], anyone: [] };
+const NONE: Needs = { you: [], anyone: [], others: [] };
 
 const issueAt = (issue: IssueRef, section: "overview" | "plan" | "room" | "sessions"): View => ({ view: "issue", issue, section, from: "needs-you" });
 
@@ -56,6 +58,10 @@ function topicSays(t: Topic, me: string): string {
       }
       return mine ? (t.launch_id ? "Your agent asks." : "You asked, and nobody else is asked.") : `${t.asked_by}${agent} asks you.`;
     case "changes":
+      // Waits for the draft's owner although it is to check: whoever asked has left the team.
+      if (!mine && t.to_check) {
+        return `${t.asked_by} asked for these changes and has left the team. Are they made?`;
+      }
       return mine ? `${t.made_at ? `${t.asked_of?.[0] ?? "The owner"} says these changes are made.` : "The draft changed since you asked for this."} Look again.` : `${t.asked_by} asks for changes to your draft.`;
     case "review":
       return mine ? "You asked for a look, and nobody else is asked." : `${t.asked_by} asks you to look at the draft.`;
@@ -64,6 +70,27 @@ function topicSays(t: Topic, me: string): string {
     case "goal":
       return "";
   }
+}
+
+/** What came back to the person who raised it: how it ended, or a reply. */
+function newsSays(t: Topic): string {
+  const o = t.outcome;
+  if (o && o.at === t.news_at) {
+    switch (t.kind) {
+      case "question":
+        return `${o.by} answered your question.`;
+      case "review":
+        return `${o.by} looked at the draft you asked about.`;
+      case "changes":
+        return `${o.by} settled the changes you asked for.`;
+      case "agreement":
+        return "Everyone agreed to this.";
+      case "goal":
+        return `${o.by} says your goal is reached.`;
+    }
+  }
+  const last = (t.replies ?? []).filter((r) => r.at === t.news_at).at(-1);
+  return `${last?.author ?? "Someone"} replied to you.`;
 }
 
 /**
@@ -77,8 +104,16 @@ export function needsOf(view: TopicsView | null, overview: Overview | null, me: 
   const you: Need[] = [];
   const anyone: Need[] = [];
   const titleOf = (i: IssueRef) => overview.issues.find((x) => issueKey(x.issue) === issueKey(i))?.title ?? issueKey(i);
-  for (const t of view.topics.filter((t) => waitsOn(t, me.login))) {
-    you.push({ key: `topic:${t.id}`, about: t.issue ? titleOf(t.issue) : (t.part ?? ""), says: topicSays(t, me.login), at: t.outcome?.at ?? t.at, action: "Open", to: placeOf(t), topic: t });
+  const others: Need[] = [];
+  for (const t of view.topics) {
+    const row = { about: t.issue ? titleOf(t.issue) : (t.part ?? (t.kind === "goal" ? "Goal" : "")), action: "Open", to: placeOf(t), topic: t };
+    if (waitsOn(t, me.login)) {
+      you.push({ ...row, key: `topic:${t.id}`, says: topicSays(t, me.login), at: t.outcome?.at ?? t.at });
+    } else if (t.news_at && same(t.asked_by, me.login)) {
+      you.push({ ...row, key: `news:${t.id}:${t.news_at}`, says: newsSays(t), at: t.news_at });
+    } else if (t.state === "open" && t.kind !== "goal" && same(t.asked_by, me.login) && (t.waits_for ?? []).length > 0) {
+      others.push({ ...row, key: `others:${t.id}`, says: `Waits for ${(t.waits_for ?? []).join(", ")}.`, at: t.at });
+    }
   }
   for (const c of view.calls ?? []) {
     const issue = { repo: c.room.repo, number: c.room.number };
@@ -108,5 +143,5 @@ export function needsOf(view: TopicsView | null, overview: Overview | null, me: 
     }
   }
   const oldest = (a: Need, b: Need) => a.at.localeCompare(b.at);
-  return { you: you.sort(oldest), anyone: anyone.sort(oldest) };
+  return { you: you.sort(oldest), anyone: anyone.sort(oldest), others: others.sort(oldest) };
 }

@@ -121,7 +121,8 @@ describe("the shell (issue #357)", () => {
     expect(document.title).toBe("(1) Rubato");
     const page = await screen.findByTestId("needs-you");
     expect(within(page).getByText("One table or two?")).toBeInTheDocument();
-    expect(container.querySelectorAll(".page button.primary")).toHaveLength(1);
+    // Two answers, alike: which one is right is the person's to say.
+    expect(container.querySelectorAll(".page button.primary")).toHaveLength(0);
     fireEvent.click(within(page).getByRole("button", { name: "Plan together" }));
     expect(location.hash).toContain("#/issues/m0x6A/rubato/7/room");
     fireEvent.click(screen.getByRole("button", { name: "← needs you" }));

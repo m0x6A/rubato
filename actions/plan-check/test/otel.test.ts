@@ -63,5 +63,6 @@ describe("plan-check telemetry (ADR 0061)", () => {
       .filter((a: any) => a.key === "peer.service")
       .map((a: any) => a.value.stringValue);
     expect(peers).toEqual(expect.arrayContaining(["system-map", "plan-file"]));
-  });
+    // Two processes are started: on a busy machine that alone takes longer than the default 5 s.
+  }, 30_000);
 });

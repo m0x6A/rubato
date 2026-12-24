@@ -5,7 +5,8 @@
 //!
 //! Driven by the composition root only: on every poll tick with the overviews `refresh` built,
 //! and right after a companion is welcomed (the kernel's broadcast), from the last tick's
-//! statuses, and when a topic or a room changed, the team's part alone. Names `launch` (which companion a launch went to, and its
+//! statuses, when a topic or a room changed, the team's part alone, and when a launch is new,
+//! as a tick does. Names `launch` (which companion a launch went to, and its
 //! workspace) and `topics` (what the team settled around the issue, ADR 0093). Named by
 //! nobody but the composition root: `overview` names `companion_link`, so `companion_link` may
 //! not name this slice. Owns no table; its state is in memory (`App::slots`).
@@ -29,6 +30,11 @@ use uuid::Uuid;
 struct Pushes {
     derived: Mutex<HashMap<Uuid, (Uuid, PlanStatus)>>,
     sent: Mutex<HashMap<(Uuid, Uuid), HashMap<Uuid, PlanStatus>>>,
+    /// The live launches the last tick looked at, with a status or not.
+    looked_at: Mutex<HashSet<Uuid>>,
+    /// Held while statuses are derived and sent: a tick and a changed topic that crossed could
+    /// leave a companion with the older of the two.
+    turn: tokio::sync::Mutex<()>,
 }
 
 /// Where launch `launch_id`'s plan stands, from its issue's summary. `branch` is the session's
@@ -117,13 +123,32 @@ async fn team(
         .ok()
 }
 
-/// Every poll tick: derive each live launch's status from its own workspace's overview and send
+/// The launches connected companions run now.
+fn live_launches(app: &App, companions: &[(Uuid, Uuid)]) -> HashSet<Uuid> {
+    app.latest_sessions()
+        .iter()
+        .filter(|s| s.status != SessionStatus::Ended)
+        .filter(|s| companions.iter().any(|(c, _)| *c == s.companion_id))
+        .filter_map(|s| s.launch_id)
+        .collect()
+}
+
+/// Whether a launch runs that no tick has looked at: its agent reads "unknown" until one does.
+pub fn has_new(app: &App) -> bool {
+    let pushes = app.slots.get::<Pushes>();
+    let looked_at = pushes.looked_at.lock().unwrap();
+    !live_launches(app, &takers(app)).is_subset(&looked_at)
+}
+
+/// Every poll tick, and when a launch is new: derive each live launch's status from its own workspace's overview and send
 /// what changed since the last one sent on that companion's socket (`welcome` for a socket not
 /// sent on yet, `change` otherwise).
 pub async fn on_tick(app: &App, built: &[(crate::kernel::tenancy::WsKey, Vec<IssueSummary>)]) {
-    let now = Utc::now();
     let pushes = app.slots.get::<Pushes>();
+    let _turn = pushes.turn.lock().await;
+    let now = Utc::now();
     let companions = takers(app);
+    *pushes.looked_at.lock().unwrap() = live_launches(app, &companions);
     let sessions = app.latest_sessions();
     let mut derived = HashMap::new();
     for (c, conn) in &companions {
@@ -181,6 +206,7 @@ pub async fn on_tick(app: &App, built: &[(crate::kernel::tenancy::WsKey, Vec<Iss
 /// answer at once, not a tick later. The next tick corrects anything this missed.
 pub async fn on_topics(app: &App) {
     let pushes = app.slots.get::<Pushes>();
+    let _turn = pushes.turn.lock().await;
     let known: Vec<(Uuid, Uuid)> = pushes
         .derived
         .lock()
@@ -214,6 +240,7 @@ pub async fn on_topics(app: &App) {
                 continue;
             }
             st.team = Some(now);
+            st.as_of = Utc::now();
             st.clone()
         };
         if send(app, c, st.clone(), "topics") {

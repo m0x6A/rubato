@@ -82,6 +82,7 @@ pub(super) async fn derive(
         }
         one.waits_for = topic::waits_for(one, |p| team.has(p));
         one.pass_by = topic::pass_by(one);
+        one.news_at = topic::news_at(one);
     }
     Ok(())
 }
@@ -314,6 +315,8 @@ async fn build(
         pass_by: None,
         to_check: false,
         replies: vec![],
+        seen_at: None,
+        news_at: None,
     }))
 }
 
@@ -413,6 +416,17 @@ pub async fn act(
             return Err(refuse(status, why));
         }
     };
+    // Whoever raised it and does something with it has read what was there; `Seen` says itself
+    // how far.
+    let raised = one.asked_by.eq_ignore_ascii_case(&user);
+    if let Some(at) = one
+        .news_at
+        .filter(|_| raised && !matches!(req, TopicAct::Seen { .. }))
+    {
+        store::seen(&app.db, t, one.id, at)
+            .await
+            .map_err(internal)?;
+    }
     acts::told(&app, t, &one, req.name(), &user);
     let mut now = store::get(&app.db, ws.key(), one.id)
         .await

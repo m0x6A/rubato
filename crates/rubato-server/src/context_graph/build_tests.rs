@@ -1,7 +1,7 @@
 //! Repository sources on a timer (#326): what a tick asks GitHub for, what it stores, what it
 //! keeps when a build fails, and what it never removes.
 
-use super::build::{read_tarball, run, tick};
+use super::build::{read_tarball, run, tick, wait_after};
 use super::extract::tests::fixture_files;
 use super::metrics::Observed;
 use super::{overview, start, store};
@@ -359,6 +359,29 @@ async fn the_timer_ticks_at_start_and_then_once_an_interval() {
         .await
         .expect("the timer ends at shutdown")
         .unwrap();
+}
+
+/// A map that loads while a tick runs is not in what the tick built: the next one comes soon,
+/// not an interval later (#355, where every companion's copy stayed empty).
+#[tokio::test]
+async fn a_map_that_loaded_during_a_tick_is_built_soon() {
+    let every = Duration::from_secs(900);
+    let soon = Duration::from_secs(5);
+    let (app, _github, _tmp) = serve().await;
+    let ws = crate::kernel::tenancy::WsKey::of_default(rubato_protocol::DEFAULT_WORKSPACE);
+    let loaded = app.maps.write().await.remove(&ws).unwrap();
+
+    let ticked = tick(&app).await;
+    assert_eq!(wait_after(&app, &ticked, every).await, soon, "no map yet");
+    app.maps.write().await.insert(ws, loaded.clone());
+    assert_eq!(wait_after(&app, &ticked, every).await, soon, "it saw none");
+
+    let ticked = tick(&app).await;
+    assert_eq!(wait_after(&app, &ticked, every).await, every);
+    // Another workspace's map, later.
+    let shop = crate::kernel::tenancy::WsKey::of_default("shop");
+    app.maps.write().await.insert(shop, loaded);
+    assert_eq!(wait_after(&app, &ticked, every).await, soon);
 }
 
 /// At start the maps may not have loaded yet. The timer must not then wait a whole interval:

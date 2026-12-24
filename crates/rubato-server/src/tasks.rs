@@ -1166,7 +1166,8 @@ pub fn spawn(app: App, shutdown: watch::Receiver<bool>) -> Tasks {
             }
         }
     });
-    // Right after a topic or a room changed, what each launched agent may read of it (ADR 0093).
+    // Right after a topic or a room changed, what each launched agent may read of it (ADR 0093);
+    // right after a launch, all of its status, from what is stored: no call to GitHub.
     // Best effort: the next poll tick sends what this missed.
     tasks.spawn("plan_status_topics", Kind::BestEffort, {
         let (app, mut shutdown) = (app.clone(), shutdown.clone());
@@ -1174,7 +1175,14 @@ pub fn spawn(app: App, shutdown: watch::Receiver<bool>) -> Tasks {
             loop {
                 tokio::select! {
                     _ = shutdown.changed() => return Ok(()),
-                    () = app.topics_changed.notified() => plan_status::on_topics(&app).await,
+                    () = app.topics_changed.notified() => {
+                        if plan_status::has_new(&app) {
+                            let refreshed = overview::refresh(&app).await;
+                            plan_status::on_tick(&app, &refreshed.built).await;
+                        } else {
+                            plan_status::on_topics(&app).await;
+                        }
+                    }
                 }
             }
         }

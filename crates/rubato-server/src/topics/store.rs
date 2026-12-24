@@ -75,6 +75,8 @@ fn topic(r: &SqliteRow) -> Result<Topic> {
         pass_by: None,
         to_check: false,
         replies: vec![],
+        seen_at: r.get::<Option<String>, _>("seen_at").map(|p| parse_ts(&p)),
+        news_at: None,
     })
 }
 
@@ -136,10 +138,11 @@ async fn fill(db: &SqlitePool, t: &TenantId, topics: &mut [Topic]) -> Result<()>
     Ok(())
 }
 
-/// A workspace's open topics, and those raised since `since` that are not, newest first.
+/// A workspace's open topics, and those raised or ended since `since`, newest first: an answer
+/// to an old question is as new as the answer.
 pub async fn of_workspace(db: &SqlitePool, ws: &WsKey, since: DateTime<Utc>) -> Result<Vec<Topic>> {
     let rows = sqlx::query(
-        "SELECT * FROM topics WHERE tenant_id = ? AND workspace_id = ? AND (state = 'open' OR at >= ?) ORDER BY at DESC, rowid DESC",
+        "SELECT * FROM topics WHERE tenant_id = ? AND workspace_id = ? AND (state = 'open' OR COALESCE(outcome_at, at) >= ?) ORDER BY at DESC, rowid DESC",
     )
     .bind(ws.tenant.as_str())
     .bind(ws.ws())
@@ -403,7 +406,7 @@ async fn settle_if_agreed(
     is_member: impl Fn(&str) -> bool,
     last: &str,
     at: DateTime<Utc>,
-) -> Result<()> {
+) -> Result<bool> {
     let asked: String =
         sqlx::query_scalar("SELECT asked_of FROM topics WHERE tenant_id = ? AND id = ?")
             .bind(t.as_str())
@@ -420,16 +423,17 @@ async fn settle_if_agreed(
     let left = asked
         .iter()
         .any(|p| is_member(p) && !agreed.iter().any(|a| a.eq_ignore_ascii_case(p)));
-    if !left {
-        sqlx::query("UPDATE topics SET state = 'settled', outcome_by = ?, outcome_at = ? WHERE tenant_id = ? AND id = ? AND state = 'open'")
+    if left {
+        return Ok(false);
+    }
+    let n = sqlx::query("UPDATE topics SET state = 'settled', outcome_by = ?, outcome_at = ? WHERE tenant_id = ? AND id = ? AND state = 'open'")
             .bind(last)
             .bind(ts(at))
             .bind(t.as_str())
             .bind(id.to_string())
             .execute(&mut *conn)
             .await?;
-    }
-    Ok(())
+    Ok(n.rows_affected() == 1)
 }
 
 /// `login` agrees to `text`, and when nobody is left to, the agreement is reached. False when the
@@ -547,6 +551,42 @@ pub async fn claim_pass(
     .execute(db)
     .await?;
     Ok(n.rows_affected() == 1)
+}
+
+/// Whoever raised the topic has read it up to `up_to`; never less far than before.
+pub async fn seen(db: &SqlitePool, t: &TenantId, id: Uuid, up_to: DateTime<Utc>) -> Result<()> {
+    sqlx::query(
+        "UPDATE topics SET seen_at = ?1 WHERE tenant_id = ?2 AND id = ?3 AND (seen_at IS NULL OR seen_at < ?1)",
+    )
+    .bind(ts(up_to))
+    .bind(t.as_str())
+    .bind(id.to_string())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Someone left the team, and only `members` are left: an agreement that waited for nobody else
+/// is reached, by whoever agreed last. In the removal's own transaction. Returns how many.
+pub async fn settle_without(
+    conn: &mut sqlx::SqliteConnection,
+    t: &TenantId,
+    members: &[String],
+    at: DateTime<Utc>,
+) -> Result<u64> {
+    let open: Vec<(String, String)> = sqlx::query_as(
+        "SELECT t.id, a.login FROM topics t JOIN topic_agrees a ON a.tenant_id = t.tenant_id AND a.topic_id = t.id WHERE t.tenant_id = ? AND t.kind = 'agreement' AND t.state = 'open' ORDER BY a.at",
+    )
+    .bind(t.as_str())
+    .fetch_all(&mut *conn)
+    .await?;
+    let last: HashMap<String, String> = open.into_iter().collect();
+    let has = |p: &str| members.iter().any(|m| m.eq_ignore_ascii_case(p));
+    let mut n = 0;
+    for (id, by) in last {
+        n += u64::from(settle_if_agreed(&mut *conn, t, id.parse()?, has, &by, at).await?);
+    }
+    Ok(n)
 }
 
 /// Whether the topic is stored, whatever its workspace.

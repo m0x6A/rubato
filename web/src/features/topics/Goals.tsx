@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { IssueRef, Overview, Topic } from "../../protocol.ts";
+import { Confirm } from "../../shared/Confirm.tsx";
 import { isFinished } from "../../shared/finished.ts";
 import { STATE_LABEL, issueKey, relative } from "../../shared/format.ts";
 import { IssueLink } from "../../shared/IssueLink.tsx";
@@ -79,18 +80,14 @@ function Goal({ goal, overview, onOpen, open }: { goal: Topic; overview: Overvie
                 ))}
               </select>
             )}
-            <button type="button" disabled={busy} onClick={() => void run(() => act(goal.id, { act: "done" }))}>
-              Reached
-            </button>
+            <Confirm ask="Reached…" confirm="Yes, reached" keep="Not yet" explain={<p className="muted">It closes for the whole team, and agents stop reading it.</p>} disabled={busy} onConfirm={() => void run(() => act(goal.id, { act: "done" }))} />
             {!saying && (
               <button type="button" className="link" disabled={busy} onClick={() => setSaying(true)}>
                 Talk about it…
               </button>
             )}
             {same(goal.asked_by, me.login) && (
-              <button type="button" className="link" disabled={busy} onClick={() => void run(() => act(goal.id, { act: "withdraw" }))}>
-                Drop
-              </button>
+              <Confirm ask="Drop…" confirm="Drop the goal" keep="Keep it" explain={<p className="muted">It goes for the whole team, with what was said about it. The issues stay.</p>} disabled={busy} onConfirm={() => void run(() => act(goal.id, { act: "withdraw" }))} />
             )}
           </div>
         )}
@@ -110,6 +107,7 @@ export function Goals({ overview, onOpen }: { overview: Overview; onOpen: (i: Is
   const { busy, failed, run } = useAct();
   const [adding, setAdding] = useState(false);
   const goals = goalsOf(view?.topics);
+  const reached = (view?.topics ?? []).filter((t) => t.kind === "goal" && t.state === "settled");
   return (
     <div data-testid="goals">
       {goals.length === 0 && !adding && <p className="muted">No goals yet. A goal says why a group of issues exists; every agent that works on one of them reads it.</p>}
@@ -118,6 +116,21 @@ export function Goals({ overview, onOpen }: { overview: Overview; onOpen: (i: Is
           <Goal key={g.id} goal={g} overview={overview} onOpen={onOpen} open={i === 0} />
         ))}
       </ul>
+      {reached.length > 0 && (
+        <details className="fold" data-testid="goals-reached">
+          <summary>Reached ({reached.length})</summary>
+          <ul className="plain">
+            {reached.map((g) => (
+              <li key={g.id}>
+                {g.text}{" "}
+                <span className="muted">
+                  · {g.outcome?.by}, {relative(g.outcome?.at ?? g.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {me && !adding && (
         <button type="button" className={goals.length === 0 ? "primary" : undefined} data-testid="new-goal" onClick={() => setAdding(true)}>
           New goal…

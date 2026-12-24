@@ -178,6 +178,32 @@ test("two plans on a seam get one agreement, kept on the seam", { tag: ["@topics
   await shot(alice, "seam-agreed");
 });
 
+test("a person sees whom they wait for, and hears the answer once", { tag: ["@topics.hear-back"] }, async ({ page, browser }) => {
+  const id = crypto.randomUUID();
+  const text = `Does the web keep its own list (${id.slice(0, 4)})?`;
+  await send("POST", at("/topics"), { id, kind: "question", text, part: "web", asked_of: ["alice"] }, "m0x6A");
+  await page.goto("/#/needs-you");
+  const card = page.getByTestId(`topic-${id}`);
+  await page.getByTestId("needs-others").locator("summary").first().click();
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId(`need-others:${id}`)).toContainText("Waits for alice.");
+  await shot(page, "needs-you-others");
+
+  const alice = await asAlice(browser);
+  await alice.goto("/#/needs-you");
+  const hers = alice.getByTestId(`topic-${id}`);
+  await hers.getByRole("button", { name: "Answer…" }).click();
+  await hers.getByLabel("Your answer").fill("No, it reads the server's.");
+  await hers.getByRole("button", { name: "Answer", exact: true }).click();
+  await expect(hers).toHaveCount(0);
+
+  await expect(page.locator(`[data-testid^="need-news:${id}"]`)).toContainText("alice answered your question.");
+  await expect(card).toContainText("No, it reads the server's.");
+  await shot(page, "needs-you-answered");
+  await card.getByRole("button", { name: "Got it" }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test("a goal gathers issues, and each says what it is part of", { tag: ["@topics.goal"] }, async ({ page }) => {
   await send("POST", at("/pins"), { issue: { repo: REPO, number: 903 }, target: { kind: "node", id: "web" } });
   await page.goto("/#/issues/goals");

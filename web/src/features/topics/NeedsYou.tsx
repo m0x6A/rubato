@@ -87,6 +87,16 @@ export function NeedsYou({ needs, loaded, onGo }: { needs: Needs; loaded: boolea
           </ul>
         </section>
       )}
+      {needs.others.length > 0 && (
+        <details className="fold needs-others" data-testid="needs-others">
+          <summary>You wait for others ({needs.others.length})</summary>
+          <ul className="plain needs">
+            {needs.others.map((n) => (
+              <Row key={n.key} n={n} lead={false} onGo={onGo} />
+            ))}
+          </ul>
+        </details>
+      )}
       {canNotify() && (
         <p className="muted needs-notify">
           <label>

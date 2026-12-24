@@ -41,13 +41,40 @@ fn ws() -> WsKey {
 
 /// Rubato's own map, with alice on the server and bob on the web.
 async fn harness() -> H {
+    harness_of(None).await
+}
+
+/// As [`harness`], in a team of `members`; with none, every login is a member (ADR 0088).
+async fn harness_of(members: Option<&[&str]>) -> H {
     let tmp = tempfile::tempdir().unwrap();
     let url = format!("sqlite://{}/t.db?mode=rwc", tmp.path().display());
     let pool = connect(&url).await.unwrap();
     let (reader, metrics) = metric_reader::start();
     let github = std::sync::Arc::new(FakeGitHub::new());
-    let mut app = AppState::new(pool, Config::for_tests(url, "m0x6A"), github);
+    let mut app = {
+        let mut config = Config::for_tests(url, "m0x6A");
+        if members.is_some() {
+            config.dev_user = None;
+        }
+        AppState::new(pool, config, github)
+    };
     std::sync::Arc::get_mut(&mut app).unwrap().metrics = metrics;
+    if let Some(members) = members {
+        sqlx::query("INSERT OR IGNORE INTO tenants (id, name, created_by, created_at) VALUES ('default', 'default', 'test', ?)")
+            .bind(ts(Utc::now()))
+            .execute(&app.db)
+            .await
+            .unwrap();
+        for (n, login) in members.iter().enumerate() {
+            sqlx::query("INSERT INTO tenant_members (tenant_id, github_id, login, role, invited_by, invited_at) VALUES ('default', ?, ?, 'member', 'test', ?)")
+                .bind(n as i64 + 1)
+                .bind(login)
+                .bind(ts(Utc::now()))
+                .execute(&app.db)
+                .await
+                .unwrap();
+        }
+    }
     let text = include_str!("../../../../docs/design/rubato-map.yml");
     let mut map: SystemMap = serde_yaml_ng::from_str(text).unwrap();
     for (node, who) in [("rubato-server", "alice"), ("web", "bob")] {
@@ -338,7 +365,9 @@ async fn changes_wait_for_the_owner_then_for_whoever_asked() {
     assert_eq!(now.waits_for, ["alice"]);
     assert_eq!(now.pass_by.as_deref(), Some("alice"));
     // Passed on, then a newer revision: bob looks again.
-    doing(&h, "alice", t.id, TopicAct::PassOn).await.unwrap();
+    doing(&h, "alice", t.id, TopicAct::PassOn { read: None })
+        .await
+        .unwrap();
     assert_eq!(derived(&h.app, &ws(), t.id).await.waits_for, ["alice"]);
     draft_by(&h, "alice", "two tables").await;
     assert_eq!(derived(&h.app, &ws(), t.id).await.waits_for, ["bob"]);
@@ -350,6 +379,13 @@ async fn changes_wait_for_the_owner_then_for_whoever_asked() {
     assert_eq!(back.waits_for, ["alice"]);
     assert_eq!(back.pass_by.as_deref(), Some("alice"));
     assert!(super::acts::message(&back).ends_with("Added: The index too."));
+    // She sends it on only as she read it: a page that has not shown the addition is refused.
+    assert_eq!(
+        doing(&h, "alice", t.id, TopicAct::PassOn { read: None })
+            .await
+            .unwrap_err(),
+        (StatusCode::CONFLICT, reason::REWORDED.into())
+    );
     // Or she says herself that they are made.
     let made = doing(&h, "alice", t.id, TopicAct::Made).await.unwrap();
     assert_eq!(made.topic.waits_for, ["bob"]);
@@ -472,16 +508,18 @@ async fn an_agents_question_is_its_owners_and_the_answer_waits_for_the_owner() {
     };
     assert_eq!(queued().await, 0, "nothing reached the agent");
     assert_eq!(
-        doing(&h, "alice", q.id, TopicAct::PassOn)
+        doing(&h, "alice", q.id, TopicAct::PassOn { read: None })
             .await
             .unwrap_err(),
         (StatusCode::FORBIDDEN, reason::NOT_YOURS.into())
     );
-    let p = doing(&h, "carol", q.id, TopicAct::PassOn).await.unwrap();
+    let p = doing(&h, "carol", q.id, TopicAct::PassOn { read: None })
+        .await
+        .unwrap();
     assert_eq!(p.delivered, Some(false), "no session of carol's is live");
     assert!(p.topic.passed_at.is_some());
     assert_eq!(
-        doing(&h, "carol", q.id, TopicAct::PassOn)
+        doing(&h, "carol", q.id, TopicAct::PassOn { read: None })
             .await
             .unwrap_err()
             .1,
@@ -624,14 +662,16 @@ async fn team_context_holds_nothing_the_owner_has_not_let_through() {
     let alices = agent_asks(launched(&h, "alice", other).await, None);
     on_question(&h.app, other, &alices).await.unwrap().unwrap();
     doing(&h, "bob", alices.id, answer("One")).await.unwrap();
-    doing(&h, "alice", alices.id, TopicAct::PassOn)
+    doing(&h, "alice", alices.id, TopicAct::PassOn { read: None })
         .await
         .unwrap();
     assert_eq!(read_by_agent(&h, "carol", since).await, started_on);
 
     // What carol sends, says or adds herself is there.
     for id in [hers.id, in_room.id, changes.id] {
-        let sent = doing(&h, "carol", id, TopicAct::PassOn).await.unwrap();
+        let sent = doing(&h, "carol", id, TopicAct::PassOn { read: None })
+            .await
+            .unwrap();
         assert_eq!(sent.delivered, Some(false), "kept: no live session");
     }
     // Bob adds to his changes after she sent them: not hers to have sent.
@@ -710,4 +750,195 @@ async fn a_room_is_unread_for_those_who_take_part_until_they_read_it() {
         .await
         .unwrap();
     say("bob", "").await.unwrap();
+}
+
+/// A person hears that their question was answered, once, also when it is an old one.
+#[tokio::test]
+async fn an_answer_comes_back_to_whoever_asked_until_they_have_seen_it() {
+    let h = harness().await;
+    let start = Utc::now();
+    h.app.clock.set(start);
+    let q = NewTopic {
+        part: Some("rubato-server".into()),
+        options: vec!["One".into(), "Two".into()],
+        ..new(TopicKind::Question, "One table or two?")
+    };
+    let id = ask(&h, "carol", q).await.unwrap().id;
+    // Longer ago than settled topics are listed.
+    h.app.clock.set(start + chrono::Duration::days(120));
+    doing(&h, "alice", id, answer("Two")).await.unwrap();
+    let v = seen(&h, "carol").await;
+    assert_eq!(v.topics.len(), 1, "as new as its answer");
+    let news = v.topics[0].news_at.expect("news to carol");
+    assert_eq!(
+        doing(&h, "alice", id, TopicAct::Seen { up_to: news })
+            .await
+            .unwrap_err()
+            .1,
+        reason::NOT_YOURS
+    );
+    // A reply after what she was shown is still news.
+    h.app.clock.set(start + chrono::Duration::days(121));
+    let reply = TopicAct::Reply {
+        id: Uuid::new_v4(),
+        text: "Or one, with a kind.".into(),
+    };
+    doing(&h, "bob", id, reply).await.unwrap();
+    let after = doing(&h, "carol", id, TopicAct::Seen { up_to: news }).await;
+    assert!(after.unwrap().topic.news_at.is_some_and(|at| at > news));
+    let up_to = seen(&h, "carol").await.topics[0].news_at.unwrap();
+    let after = doing(&h, "carol", id, TopicAct::Seen { up_to }).await;
+    assert_eq!(after.unwrap().topic.news_at, None);
+}
+
+/// Only members are asked, and one who leaves holds nothing up: an agreement the rest hold to is
+/// reached, and a question goes back to whoever asked.
+#[tokio::test]
+async fn a_person_outside_the_team_is_not_asked_and_one_who_left_is_not_waited_for() {
+    let h = harness_of(Some(&["alice", "bob", "carol"])).await;
+    let to = |kind, who: &str| NewTopic {
+        part: Some("web-server".into()),
+        asked_of: vec![who.into()],
+        ..new(kind, "The server owns the schema.")
+    };
+    assert_eq!(
+        ask(&h, "alice", to(TopicKind::Question, "mallory"))
+            .await
+            .unwrap_err(),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            reason::NOT_A_MEMBER.into()
+        )
+    );
+    let q = ask(&h, "alice", to(TopicKind::Question, "carol")).await;
+    let q = q.unwrap();
+    assert_eq!(q.waits_for, ["carol"]);
+    let both = NewTopic {
+        asked_of: vec!["bob".into(), "carol".into()],
+        ..to(TopicKind::Agreement, "bob")
+    };
+    let a = ask(&h, "alice", both).await.unwrap();
+    let text = a.text.clone();
+    doing(&h, "bob", a.id, TopicAct::Agree { text })
+        .await
+        .unwrap();
+    assert_eq!(derived(&h.app, &ws(), a.id).await.waits_for, ["carol"]);
+
+    let mut tx = h.app.db.begin().await.unwrap();
+    sqlx::query("DELETE FROM tenant_members WHERE login = 'carol'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let left = ["alice".to_owned(), "bob".to_owned()];
+    let n = super::leave_person(&mut tx, ws().tenant(), &left, Utc::now()).await;
+    assert_eq!(n.unwrap(), 1);
+    tx.commit().await.unwrap();
+    let a = derived(&h.app, &ws(), a.id).await;
+    assert_eq!(a.state, TopicState::Settled);
+    assert_eq!(a.outcome.unwrap().by, "bob", "who agreed last");
+    assert_eq!(derived(&h.app, &ws(), q.id).await.waits_for, ["alice"]);
+}
+
+/// `AgentQuestionWaiting` fires on this gauge: an open question of an agent that is there counts,
+/// one whose session has ended does not.
+#[tokio::test]
+async fn the_gauge_says_how_long_a_live_agents_question_has_waited() {
+    let h = harness().await;
+    let companion = Uuid::new_v4();
+    let launch = launched(&h, "carol", companion).await;
+    let start = Utc::now();
+    h.app.clock.set(start);
+    let q = agent_asks(launch, None);
+    on_question(&h.app, companion, &q).await.unwrap().unwrap();
+    h.app.clock.set(start + chrono::Duration::hours(5));
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    h.app.companions.lock().unwrap().insert(
+        companion,
+        crate::kernel::state::CompanionConn::new(tx, Utc::now()),
+    );
+    let waited = async |status: &str| -> u64 {
+        let s = serde_json::json!({
+            "session_id": "s", "companion_id": companion, "user": "carol", "cwd": "/w",
+            "status": status, "source": "hook", "last_seen": Utc::now(), "launch_id": launch,
+        });
+        h.app
+            .set_sessions(companion, vec![serde_json::from_value(s).unwrap()]);
+        super::record_gauges(&h.app).await.unwrap();
+        h.reader
+            .points(metric::TOPICS_OLDEST_AGENT_QUESTION)
+            .last()
+            .unwrap()
+            .value
+    };
+    assert_eq!(waited("idle").await, 5 * 3600);
+    assert_eq!(waited("ended").await, 0, "nobody is held up");
+}
+
+/// Every entry of Needs you can be cleared: a room of an earlier branch has no view of its own, so
+/// reading the issue's room reads it too, and nobody is asked to call an agent that has ended.
+#[tokio::test]
+async fn nothing_waits_that_nobody_can_open() {
+    let h = harness().await;
+    for (id, who, at) in [("m1", "alice", 2), ("m2", "bob", 1)] {
+        sqlx::query("INSERT INTO room_messages (tenant_id, id, repo, number, branch, author_kind, author, text, at) VALUES ('default', ?, ?, 7, 'issue/7-old', 'person', ?, 'Hello.', ?)")
+            .bind(id)
+            .bind(REPO)
+            .bind(who)
+            .bind(ts(Utc::now() - chrono::Duration::hours(at)))
+            .execute(&h.app.db)
+            .await
+            .unwrap();
+    }
+    assert_eq!(seen(&h, "alice").await.unread.len(), 1);
+    rooms::read(
+        State(h.app.clone()),
+        CurrentUser("alice".into()),
+        Json(rubato_protocol::RoomKey {
+            repo: REPO.into(),
+            number: 7,
+            branch: BRANCH.into(),
+        }),
+    )
+    .await;
+    assert!(seen(&h, "alice").await.unread.is_empty());
+
+    let (companion, launch) = (Uuid::new_v4(), Uuid::new_v4());
+    sqlx::query("INSERT INTO room_requests (tenant_id, id, repo, number, branch, owner, launch_id, requested_by, at, state) VALUES ('default', ?, ?, 7, ?, 'alice', ?, 'bob', ?, 'pending')")
+        .bind(Uuid::new_v4().to_string())
+        .bind(REPO)
+        .bind(BRANCH)
+        .bind(launch.to_string())
+        .bind(ts(Utc::now()))
+        .execute(&h.app.db)
+        .await
+        .unwrap();
+    for (status, calls) in [("idle", 1), ("ended", 0)] {
+        let s = serde_json::json!({
+            "session_id": "s", "companion_id": companion, "user": "alice", "cwd": "/w",
+            "status": status, "source": "hook", "last_seen": Utc::now(), "launch_id": launch,
+        });
+        h.app
+            .set_sessions(companion, vec![serde_json::from_value(s).unwrap()]);
+        assert_eq!(seen(&h, "alice").await.calls.len(), calls, "{status}");
+    }
+}
+
+/// A text too long for one message says that it was cut, and what is missing now comes first.
+#[test]
+fn a_long_request_for_changes_says_it_was_cut_and_keeps_the_newest_words() {
+    let topic: Topic = serde_json::from_value(serde_json::json!({
+        "id": Uuid::nil(), "kind": "changes", "text": "Use two tables.", "why": "w".repeat(4000),
+        "asked_by": "bob", "at": Utc::now(), "state": "open",
+        "replies": [
+            {"id": Uuid::nil(), "author": "bob", "text": "o".repeat(3900), "at": Utc::now()},
+            {"id": Uuid::nil(), "author": "bob", "text": "The index is still missing.", "at": Utc::now()},
+        ],
+    }))
+    .unwrap();
+    let m = super::acts::bounded_message(&topic, 8000);
+    assert_eq!(m.chars().count(), 8000);
+    assert!(m.contains("The index is still missing."));
+    assert!(m.ends_with("call team_context for all of it.)"));
+    let whole = super::acts::bounded_message(&topic, 9000);
+    assert!(!whole.contains("Cut here"));
 }
