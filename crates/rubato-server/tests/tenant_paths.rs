@@ -1408,6 +1408,65 @@ mod people_and_operator {
         sqlx::query_scalar(sql).fetch_one(&h.app.db).await.unwrap()
     }
 
+    /// What `op` answers while another connection holds the write lock for a moment, as a poll or
+    /// a hook being stored does.
+    async fn while_written<T>(h: &H, op: impl Future<Output = T>) -> T {
+        let mut other = h.app.db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        sqlx::query("UPDATE tenants SET name = name")
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let release = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            other.commit().await.unwrap();
+        };
+        tokio::join!(op, release).0
+    }
+
+    /// Must fail with a deferred transaction: each of these reads before it writes, and SQLite
+    /// refuses to turn such a read into a write while somebody else writes, at once and without
+    /// the busy timeout. Seen in CI as "the operator could not name the e2e tenant's admin: HTTP
+    /// 500", with `database is locked` after 6 ms.
+    #[tokio::test]
+    async fn people_and_installations_change_while_something_else_is_written() {
+        use rubato_server::admin::{
+            InstallationEvent, installation_changed, refresh_installations,
+        };
+        let h = two_tenants().await;
+        let cookie = h.cookie("ada").await;
+        let send = |method: reqwest::Method, path: String, body: Value| {
+            let r = h
+                .http
+                .request(method, format!("{}{path}", h.url))
+                .header("cookie", cookie.clone())
+                .json(&body);
+            async move { r.send().await.unwrap().status().as_u16() }
+        };
+        let mut said = Vec::new();
+        let r = while_written(&h, send(POST, MEMBERS.into(), json!({"login": "carol"}))).await;
+        said.push(("invite", r == 201, r.to_string()));
+        let to = send(PUT, format!("{MEMBERS}/3"), json!({"role": "admin"}));
+        let r = while_written(&h, to).await;
+        said.push(("role", r == 204, r.to_string()));
+        // One repository to take in again, so the listing has something to write.
+        sqlx::query("DELETE FROM tenant_repos WHERE repo = 'acme/api'")
+            .execute(&h.app.db)
+            .await
+            .unwrap();
+        let r = while_written(&h, refresh_installations(&h.app)).await;
+        said.push((
+            "repositories",
+            r.failed == 0,
+            format!("{} failed", r.failed),
+        ));
+        let suspended = installation_changed(&h.app, 11, InstallationEvent::Suspended);
+        let r = while_written(&h, suspended).await;
+        said.push(("installation", r.is_ok(), format!("{r:?}")));
+        println!("checked {} changes under a held write lock", said.len());
+        let failed: Vec<_> = said.iter().filter(|(_, ok, _)| !ok).collect();
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
     #[tokio::test]
     async fn an_admin_invites_by_login_and_the_invite_binds_to_the_github_id() {
         let h = two_tenants().await;

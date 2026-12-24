@@ -62,7 +62,8 @@ pub async fn set_role(
     Json(req): Json<RoleChange>,
 ) -> Result<StatusCode, Refusal> {
     let tenant = scope.tenant();
-    let mut tx = app.db.begin().await.map_err(failed)?;
+    // Reads before it writes: the lock first, or a write under way makes this fail at once.
+    let mut tx = app.db.begin_with("BEGIN IMMEDIATE").await.map_err(failed)?;
     let login = tenants::member_login(&mut tx, tenant.as_str(), p.github_id)
         .await
         .map_err(failed)?;

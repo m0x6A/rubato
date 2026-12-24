@@ -61,7 +61,8 @@ async fn apply(
     listed: &[String],
 ) -> Result<tenants::Synced> {
     let now = app.clock.now();
-    let mut tx = app.db.begin().await?;
+    // Reads before it writes: the lock first, or a write under way makes this fail at once.
+    let mut tx = app.db.begin_with("BEGIN IMMEDIATE").await?;
     let s = tenants::sync_repos(&mut tx, tenant.as_str(), installation, listed, now).await?;
     leave(&mut tx, tenant, &s.removed, now).await?;
     tx.commit().await?;
@@ -147,7 +148,8 @@ pub async fn installation_changed(
     event: InstallationEvent,
 ) -> Result<()> {
     let now = app.clock.now();
-    let mut tx = app.db.begin().await?;
+    // Reads before it writes: the lock first, or a write under way makes this fail at once.
+    let mut tx = app.db.begin_with("BEGIN IMMEDIATE").await?;
     let Some((tenant, _)) = tenants::attached(&mut tx, installation).await? else {
         return Ok(());
     };
