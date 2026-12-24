@@ -1,8 +1,8 @@
 # 0093. Keep what a team and its agents have to settle as topics, each with whom it waits for and how it ended
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
-- **Decided by:** drafted by agent (Claude Code, claude-opus-5-6, issue #400); go-ahead to build given by Mattias Jonsson in the session 2026-12-23 ("Fix all with our best effort"); this text is not accepted yet
+- **Decided by:** drafted by agent (Claude Code, claude-opus-5-6, issue #400); go-ahead to build given by Mattias Jonsson in the session 2026-12-23 ("Fix all with our best effort"); accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-24 ("All is ok. Merge")
 - **Seam:** web-server, companion-server, companion-mcp
 - **Issue:** m0x6A/rubato#400
 
