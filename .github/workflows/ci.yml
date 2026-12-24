@@ -66,8 +66,10 @@ jobs:
           OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.RUBATO_OTLP_ENDPOINT }}
           OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.RUBATO_OTLP_HEADERS }}
           OTEL_RESOURCE_ATTRIBUTES: service.namespace=rubato
-      - name: Every e2e test cites a scenario of features/ (ADR 0069)
-        run: pnpm scenarios check
+      - name: Every e2e test cites a scenario of features/, and no id of main is gone (ADR 0069)
+        run: |
+          git fetch --no-tags --depth=1 origin +main:refs/remotes/origin/main
+          pnpm scenarios check --base origin/main
 
   web:
     name: Web (types in step, build, e2e against the server)
