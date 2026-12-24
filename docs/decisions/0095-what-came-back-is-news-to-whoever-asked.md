@@ -1,8 +1,8 @@
 # 0095. What came back on a topic is news to whoever raised it, until they have seen it
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-24
-- **Decided by:** drafted by agent (Claude Code, claude-opus-5-6, issue #400), in the second pass Mattias Jonsson asked for on 2026-12-24; not accepted yet
+- **Decided by:** drafted by agent (Claude Code, claude-opus-5-6, issue #400), in the second pass Mattias Jonsson asked for on 2026-12-24; accepted by Mattias Jonsson (m0x6A) in the Claude Code session 2026-12-24 ("Fix all", in answer to a question that named accepting it)
 - **Seam:** web-server
 - **Issue:** m0x6A/rubato#400
 
