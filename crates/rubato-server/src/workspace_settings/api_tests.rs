@@ -69,7 +69,6 @@ async fn harness(configure: impl FnOnce(&mut Config)) -> H {
     cfg.github_app = Some(GitHubApp {
         app_id: 1,
         private_key: "unused".into(),
-        installation_id: 34,
     });
     cfg.token_key = Some(TokenKey::from_hex(&"07".repeat(32)).unwrap());
     cfg.workspaces = vec![

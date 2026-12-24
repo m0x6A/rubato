@@ -3013,7 +3013,6 @@ async fn app_harness(as_app: bool) -> (String, App, tempfile::TempDir) {
         cfg.github_app = Some(rubato_server::kernel::config::GitHubApp {
             app_id: 12,
             private_key: "unused: no call is made as the App here".into(),
-            installation_id: 34,
         });
     }
     let github = Arc::new(FakeGitHub::new());
@@ -5937,7 +5936,6 @@ async fn accepting_harness() -> Harness {
         c.github_app = Some(rubato_server::kernel::config::GitHubApp {
             app_id: 1,
             private_key: "unused".into(),
-            installation_id: 34,
         });
         c.token_key = Some(rubato_server::kernel::config::TokenKey::from_hex(TOKEN_KEY).unwrap());
         c.github_client_id = Some("Iv1.test".into());
@@ -6230,7 +6228,6 @@ async fn login_keeps_the_token_and_refresh_is_single_flight_with_compare_and_del
         c.github_app = Some(rubato_server::kernel::config::GitHubApp {
             app_id: 1,
             private_key: "unused".into(),
-            installation_id: 34,
         });
         c.token_key = Some(rubato_server::kernel::config::TokenKey::from_hex(TOKEN_KEY).unwrap());
         c.github_client_id = Some("Iv1.test".into());
@@ -6634,7 +6631,6 @@ async fn handoff_harness() -> Harness {
         c.github_app = Some(rubato_server::kernel::config::GitHubApp {
             app_id: 1,
             private_key: "unused".into(),
-            installation_id: 34,
         });
         c.token_key = Some(rubato_server::kernel::config::TokenKey::from_hex(TOKEN_KEY).unwrap());
         c.github_client_id = Some("Iv1.test".into());
@@ -7399,7 +7395,6 @@ async fn view_71(
         c.github_app = Some(rubato_server::kernel::config::GitHubApp {
             app_id: 1,
             private_key: "unused".into(),
-            installation_id: 34,
         });
         c.token_key = Some(rubato_server::kernel::config::TokenKey::from_hex(TOKEN_KEY).unwrap());
         c.comment_approvals_until = cutover;
@@ -7526,7 +7521,6 @@ async fn merging_harness() -> Harness {
         c.github_app = Some(rubato_server::kernel::config::GitHubApp {
             app_id: 1,
             private_key: "unused".into(),
-            installation_id: 34,
         });
         c.token_key = Some(rubato_server::kernel::config::TokenKey::from_hex(TOKEN_KEY).unwrap());
     })
@@ -8008,7 +8002,6 @@ mod context_graph_copy {
                 c.github_app = Some(GitHubApp {
                     app_id: 1,
                     private_key: String::new(),
-                    installation_id: 2,
                 });
             }
         })

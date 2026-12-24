@@ -1,6 +1,5 @@
 use anyhow::Result;
 use rubato_server::kernel::config::Config;
-use rubato_server::kernel::config::GitHubApp;
 use rubato_server::kernel::github::{
     Client, FakeGitHub, GitHubApi, GitHubApps, LocalGit, Octo, READ_TIMEOUT, check_app,
     read_dev_issues, read_dev_pulls,
@@ -74,11 +73,8 @@ async fn main() -> Result<()> {
             GitHubApps::installations(
                 Arc::new(Octo::for_app(&app, api)?),
                 Box::new(move |installation_id| {
-                    let one = GitHubApp {
-                        installation_id,
-                        ..app.clone()
-                    };
-                    Ok(Arc::new(Octo::for_installation(&one, base.as_deref())?) as Client)
+                    let one = Octo::for_installation(&app, installation_id, base.as_deref())?;
+                    Ok(Arc::new(one) as Client)
                 }),
             )
         }

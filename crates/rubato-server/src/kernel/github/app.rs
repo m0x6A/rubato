@@ -113,7 +113,6 @@ pub(crate) mod tests {
         let good = GitHubApp {
             app_id: 12,
             private_key: test_key(),
-            installation_id: 34,
         };
         let t = Duration::from_secs(2);
         let run = |app: GitHubApp, client: Option<&'static str>| {
@@ -143,15 +142,6 @@ pub(crate) mod tests {
         );
         assert!(e.to_string().contains("GITHUB_CLIENT_ID"), "{e}");
 
-        let wrong_installation = GitHubApp {
-            installation_id: 99,
-            ..good
-        };
-        assert_eq!(
-            run(wrong_installation, Some("Iv1.app")).await,
-            Ok(()),
-            "an installation is the poll's finding, not a refusal to start (design §5.1)"
-        );
-        println!("checked 5 App configurations");
+        println!("checked 4 App configurations");
     }
 }
