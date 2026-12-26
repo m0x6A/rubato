@@ -19,6 +19,9 @@ export const RUN_CHECKS = [
   { key: "web-trace-link", title: "a call the web makes and the server's handling of it are one trace, the web's span relayed by the server", scenarios: ["@map.web-on-traffic"] },
   { key: "graph-copy", title: "the companion keeps a copy of the context graph the server built, and a session started by hand reads it", scenarios: ["@context-graph.companion-keeps-a-copy", "@context-graph.by-hand-over-stdio"] },
   { key: "agent-question", title: "a launched agent asks through its own companion, and the answer its owner gives is typed into its session once", scenarios: ["@topics.agent-asks-a-person"] },
+  { key: "approval", title: "a draft approved in Rubato is handed off by its session: one commit on the branch, with the approval record", scenarios: ["@plans.approve-in-rubato"] },
+  { key: "approval-parked", title: "a plan approved while no session runs is handed off, unchanged, by the next one", scenarios: ["@plans.approved-while-parked"] },
+  { key: "approval-build", title: "a session started on a plan that is handed off is told to build it and leaves the plan alone", scenarios: ["@launch.on-a-handed-off-plan"] },
   { key: "otlp-forbidden", title: "the companion exports no sessions-by-state metric and no session id", scenarios: ["@telemetry.no-per-session-metrics"] },
 ] as const;
 

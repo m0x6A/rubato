@@ -9,11 +9,11 @@
  *   KEEP=1 keeps the temp directory; VERBOSE=1 streams server and companion logs.
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CheckLog } from "./run-checks.ts";
+import { CheckLog, type CheckKey } from "./run-checks.ts";
 import { callPairs, spansOf, spansOfJson, type OtlpSpan } from "./otlp-spans.ts";
 import { randomBytes } from "node:crypto";
 
@@ -81,13 +81,15 @@ function spawnLogged(name: string, cmd: string, args: string[], env: Record<stri
   return child;
 }
 
+type Overview = { issues: { draft?: { branch: string; rev: number; plan_sha: string }; issue: { repo: string; number: number }; progress: { state: string; reason?: string }; sessions?: { status: string; source: string; spend_usd?: number }[]; plan?: unknown }[]; findings: { kind: string; issue?: { number: number }; seam?: string; issues?: { number: number }[] }[]; companions: { connected: boolean; user: string }[] };
+
 async function main() {
   for (const b of Object.values(BIN)) {
     if (!existsSync(b)) {
       fail(`${b} missing; run cargo build --workspace`);
     }
   }
-  for (const d of ["tmux", "state", "origins", "repos", "map", "home"]) {
+  for (const d of ["tmux", "state", "origins", "repos", "map", "home/.config/rubato"]) {
     mkdirSync(`${T}/${d}`, { recursive: true });
   }
 
@@ -150,6 +152,9 @@ async function main() {
     RUBATO_MAP_FILE: `${T}/map/system-map.yml`,
     RUBATO_LOCAL_REPOS: `acme/auth=${auth.bare},acme/pantry=${pantry.bare}`,
     RUBATO_GITHUB_POLL_SECS: "5",
+    // Plans are approved in Rubato (ADR 0054). The first three sessions still plan in Git: their
+    // companion has no rubato skill installed, so it cannot hand off.
+    RUBATO_COMMENT_APPROVALS_UNTIL: "2026-01-01T00:00:00Z",
     // The context graph of the two repositories, built from `git archive` (ADR 0084).
     RUBATO_CONTEXT_GRAPH: "1",
     RUBATO_WEB_DIST: `${ROOT}/web/dist`,
@@ -218,14 +223,18 @@ async function main() {
       "",
     ].join("\n"),
   );
-  spawnLogged("companion", BIN.companion, ["run", "--workspace", `${T}/workspace.yml`, "--state-dir", `${T}/state`], {
-    HOME: `${T}/home`,
-    RUBATO_STANDIN_PLANS: `${ROOT}/e2e/fixtures/plans`,
-    OTEL_METRIC_EXPORT_INTERVAL: "2000",
-    OTEL_BSP_SCHEDULE_DELAY: "1000",
-    RUST_LOG: "info",
-  });
-  type Overview = { issues: { issue: { repo: string; number: number }; progress: { state: string; reason?: string }; sessions?: { status: string; source: string; spend_usd?: number }[]; plan?: unknown }[]; findings: { kind: string; seam?: string; issues?: { number: number }[] }[]; companions: { connected: boolean; user: string }[] };
+  // What a session of this developer's finds in its home: who commits, and the skill's settings.
+  writeFileSync(`${T}/home/.gitconfig`, "[user]\n\tname = e2e\n\temail = e2e@acme.test\n");
+  writeFileSync(`${T}/home/.config/rubato/local.yml`, readFileSync(`${T}/workspace.yml`));
+  const startCompanion = (name: string) =>
+    spawnLogged(name, BIN.companion, ["run", "--workspace", `${T}/workspace.yml`, "--state-dir", `${T}/state`], {
+      HOME: `${T}/home`,
+      RUBATO_STANDIN_PLANS: `${ROOT}/e2e/fixtures/plans`,
+      OTEL_METRIC_EXPORT_INTERVAL: "2000",
+      OTEL_BSP_SCHEDULE_DELAY: "1000",
+      RUST_LOG: "info",
+    });
+  const companion = startCompanion("companion");
   const overview = () => api<Overview>("GET", "/api/t/default/w/default/overview");
   await waitFor("companion connected", 20_000, async () => (await overview()).companions.some((c) => c.connected && c.user === "m0x6A"));
   log("companion connected");
@@ -467,6 +476,8 @@ async function main() {
   if (checkOut.code !== 0 || !summary.includes("checked 3 plan(s)")) {
     checks.problem("plans", `plan check over the pushed plans failed: ${checkOut.out}`);
   }
+  await approvals({ api, overview, companion, startCompanion, pantry });
+
   // OTLP: both binaries exported, and the names are ours. Every metric recorded on the happy
   // path, per binary (failure-only counters are left out on purpose: events.dropped,
   // map.load_failures, plan.parse_failures). A name missing here is a dropped recording site.
@@ -608,7 +619,7 @@ async function main() {
       const lines = readFileSync(f, "utf8").split("\n").filter((l) => /^(HOOK|DONE|ERROR)/.test(l));
       console.log(`--- ${f}\n${lines.join("\n")}`);
     }
-    for (const name of ["server", "companion"]) {
+    for (const name of ["server", "companion", "companion-with-skill"]) {
       const p = `${T}/${name}.log`;
       if (existsSync(p)) {
         console.log(`--- ${name}.log (tail)\n${readFileSync(p, "utf8").split("\n").slice(-60).join("\n")}`);
@@ -618,6 +629,127 @@ async function main() {
   } else {
     console.log("\nall checks passed");
   }
+}
+
+/**
+ * A plan approved in Rubato, to its branch (ADR 0054, ADR 0055, #405), with the real server,
+ * companion, tmux and `plan.ts handoff` of the installed skill. Three ways a session meets it:
+ * it drafted the plan and is there when it is approved; it is started after a plan was approved
+ * with nobody there (as on #315, where the new session improved the plan and voided the
+ * approval); and it is started when the plan is handed off already.
+ */
+async function approvals(o: {
+  api: <R>(method: string, path: string, body?: unknown) => Promise<R>;
+  overview: () => Promise<Overview>;
+  companion: ChildProcess;
+  startCompanion: (name: string) => ChildProcess;
+  pantry: { clone: string; bare: string };
+}) {
+  const WS = "/api/t/default/w/default";
+  const repo = "acme/pantry";
+  const attempt = async (key: CheckKey, run: () => Promise<void>) => {
+    checks.reach(key, 1);
+    await run().catch((e) => checks.problem(key, e instanceof Error ? e.message : String(e)));
+  };
+
+  /** Close the terminal of the session on `branch`. */
+  const closeTerminal = (branch: string) => {
+    const env = { TMUX_TMPDIR: `${T}/tmux`, TMUX: "" };
+    const name = sh(T, "tmux", ["list-sessions", "-F", "#{session_name}"], env).split("\n").find((s) => s.includes(branch.replaceAll("/", "-"))) ?? fail(`no tmux session for ${branch}`);
+    sh(T, "tmux", ["kill-session", "-t", `=${name}`], env);
+  };
+  const drafted = "issue/3-basket-total";
+  const parked = "issue/2-login-header";
+  closeTerminal(parked);
+
+  // The developer installs the skill and restarts the companion, which now says it can hand off.
+  const skill = `${T}/home/.claude/skills/rubato`;
+  sh(ROOT, "node", ["--experimental-strip-types", "skills/rubato/scripts/install.ts", "--to", skill, "--no-npm"]);
+  symlinkSync(`${ROOT}/skills/rubato/node_modules`, `${skill}/node_modules`);
+  const gone = new Promise((r) => o.companion.once("exit", r));
+  o.companion.kill("SIGTERM");
+  await gone;
+  await waitFor("the companion gone", 20_000, async () => (await o.overview()).companions.every((c) => !c.connected));
+  o.startCompanion("companion-with-skill");
+  await waitFor("the companion back with the skill", 20_000, async () => (await o.overview()).companions.some((c) => c.connected));
+
+  const of = async (number: number) => (await o.overview()).issues.find((i) => i.issue.repo === repo && i.issue.number === number);
+  const launch = async (number: number, extra: object) => (await o.api<{ command: { branch: string; planning?: string; prompt: string } }>("POST", `${WS}/launch`, { issue: { repo, number }, ...extra })).command;
+  const planOn = (branch: string, number: number) => git(o.pantry.bare, "show", `${branch}:docs/plans/${number}.md`);
+  const logOf = (branch: string) => readFileSync(globSync(`${T}/repos/pantry-worktrees/${branch}/.claude-standin.log`)[0] ?? fail(`no stand-in log for ${branch}`), "utf8");
+  /** Approve the draft's newest revision, once its session has settled. */
+  const approve = (number: number, branch: string) =>
+    waitFor(`${repo}#${number} approved`, 30_000, async () => {
+      const draft = (await of(number))?.draft;
+      return draft?.branch === branch && (await o.api<{ approval_id: string; plan_sha: string }>("POST", `${WS}/plans/drafts/approve`, { repo, number, branch, plan_sha: draft.plan_sha, summary: "" }));
+    });
+  /** The approval on its branch: one commit that names it, and the record in the plan. */
+  const handedOff = async (number: number, branch: string, a: { approval_id: string; plan_sha: string }) => {
+    const commits = () => git(o.pantry.bare, "log", branch, "-F", `--grep=Rubato-Approval: ${a.approval_id}`, "--format=%s").split("\n").filter(Boolean);
+    const reported = () => logOf(branch).split("\n").filter((l) => l.startsWith("HANDOFF "));
+    await waitFor(`the handoff of ${repo}#${number}`, 45_000, async () => reported().length > 0);
+    if (!reported()[0]!.includes('"outcome":"committed"')) {
+      fail(`the handoff did not commit: ${reported()[0]}`);
+    }
+    if (commits().join() !== `Plan #${number} approved`) {
+      fail(`expected one commit "Plan #${number} approved" on ${branch}, got ${JSON.stringify(commits())}`);
+    }
+    for (const line of ['approved_by: "m0x6A"', `approved_sha: "${a.plan_sha}"`]) {
+      if (!planOn(branch, number).includes(line)) {
+        fail(`the plan on ${branch} lacks ${line}`);
+      }
+    }
+    // Rubato reads the record on the branch as its own. The approver has no GitHub token here,
+    // so the link comment waits for them, which it does only for a plan that matches.
+    await waitFor(`Rubato to read the approval of #${number} on its branch`, 20_000, async () => (await o.overview()).findings.some((f) => f.kind === "link_waiting_for_approver" && f.issue?.number === number));
+  };
+  /** Rubato shows no session of the issue any more: the companion lists the panes every 30 s,
+   *  and whenever a session is started. */
+  const sessionEnded = async (number: number, branch: string) => {
+    let seen: unknown = [];
+    await waitFor(`the session on ${branch} ended`, 40_000, async () => {
+      const sessions = (await of(number))?.sessions ?? [];
+      seen = sessions;
+      return sessions.every((s) => s.status === "ended");
+    }).catch((e) => fail(`${e instanceof Error ? e.message : String(e)}; Rubato shows ${JSON.stringify(seen)}`));
+  };
+
+  await attempt("approval", async () => {
+    await o.api("POST", `${WS}/pins`, { issue: { repo, number: 3 }, target: { kind: "node", id: "pantry-web" } });
+    const c = await launch(3, { slug: "basket-total" });
+    if (c.planning !== "rubato") {
+      fail(`the session plans in ${c.planning ?? "git"}, not in Rubato`);
+    }
+    await handedOff(3, drafted, await approve(3, drafted));
+    log(`approval: ${repo}#3 approved with its session there, handed off in one commit`);
+  });
+
+  await attempt("approval-parked", async () => {
+    closeTerminal(drafted); // for the last check
+    await sessionEnded(2, parked);
+    const a = await approve(2, parked);
+    const c = await launch(2, { branch: parked });
+    if (!c.prompt.includes("already approved")) {
+      fail(`the session is not told that its plan is approved: ${c.prompt}`);
+    }
+    await handedOff(2, parked, a);
+    log(`approval: ${repo}#2 approved with no session, handed off by the next one`);
+  });
+
+  await attempt("approval-build", async () => {
+    const before = planOn(drafted, 3);
+    await sessionEnded(3, drafted);
+    const c = await launch(3, { branch: drafted });
+    if (!c.prompt.includes("Do not plan again") || c.prompt.includes("write the plan")) {
+      fail(`the session is not told to build: ${c.prompt}`);
+    }
+    await waitFor("the building session's first turn", 30_000, async () => logOf(drafted).includes("LEFT "));
+    const file = readFileSync(`${T}/repos/pantry-worktrees/${drafted}/docs/plans/3.md`, "utf8").trim();
+    if (file !== before || planOn(drafted, 3) !== before) {
+      fail("the approved plan was changed");
+    }
+    log(`approval: a second session on ${repo}#3 is told to build`);
+  });
 }
 
 function writeResults(stopped?: string) {
@@ -652,7 +784,7 @@ main()
   .catch((e) => {
     console.error(`e2e failed: ${e instanceof Error ? e.message : e}`);
     stopped = e instanceof Error ? e.message : String(e);
-    for (const name of ["server", "companion", "pair"]) {
+    for (const name of ["server", "companion", "companion-with-skill", "pair"]) {
       const p = `${T}/${name}.log`;
       if (existsSync(p)) {
         console.error(`--- ${name}.log (tail)\n${readFileSync(p, "utf8").split("\n").slice(-25).join("\n")}`);
