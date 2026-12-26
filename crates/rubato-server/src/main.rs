@@ -102,6 +102,8 @@ async fn main() -> Result<()> {
     workspace_settings::start(&state).await?;
     // ADR 0087, 0088: who a login is across tenants, and tenant `default` on the first start.
     state.set_admission(std::sync::Arc::new(rubato_server::admin::Admission));
+    // Where a plan stands, for the prompt of a launch (#405).
+    state.set_plan_approvals(std::sync::Arc::new(rubato_server::approve::PlanApprovals));
     rubato_server::tenants::start(&state).await?;
     rubato_server::tenants::load_routes(&state).await?;
     // Before the first map fetch and graph build, which need them (#348).

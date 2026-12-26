@@ -68,6 +68,7 @@ async fn harness_with(configure: impl FnOnce(&mut Config)) -> Harness {
     let mut cfg = Config::for_tests(db_url, "m0x6A");
     configure(&mut cfg);
     let app = AppState::new(pool, cfg, github.clone());
+    app.set_plan_approvals(Arc::new(rubato_server::approve::PlanApprovals));
     map::reload(&app).await.unwrap();
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
@@ -7021,6 +7022,115 @@ async fn the_owner_resumes_a_parked_draft_on_its_branch() {
     let r = launch_3(&h, "m0x6A", serde_json::json!({})).await;
     let again: rubato_protocol::LaunchResponse = r.json().await.unwrap();
     assert_eq!(again.command.attempt, cmd.attempt + 1);
+}
+
+/// #405: what a launch says follows where the plan stands. A session told to plan reviews and
+/// improves the plan it finds, and on an approved one that voids the approval before the handoff
+/// is typed (issue #315 lost its approval that way).
+#[tokio::test]
+async fn a_launch_on_an_approved_plan_is_not_told_to_plan_again() {
+    const ALL: [&str; 5] = [
+        "session_input",
+        "draft_mirror",
+        "plan_handoff",
+        "draft_restore",
+        "skill:0.2.0",
+    ];
+    const BRANCH: &str = "issue/3-first-title";
+    const PLANS: &str = "size the track, write the plan";
+    const WAITS: &str = "already approved, exactly as it is";
+    const BUILDS: &str = "approved and handed off";
+    let h = harness_with(|c| {
+        c.comment_approvals_until = Some(chrono::Utc::now() - chrono::Duration::hours(1));
+        c.limits.session_stale_secs = 120;
+    })
+    .await;
+    let _ws = launcher(&h, "m0x6A", &ALL).await;
+    pin_3(&h).await;
+    let told = async |what: &str, want: &str| {
+        let r = launch_3(&h, "m0x6A", serde_json::json!({})).await;
+        assert_eq!(r.status(), 200, "{what}: {}", r.text().await.unwrap());
+        let cmd = r
+            .json::<rubato_protocol::LaunchResponse>()
+            .await
+            .unwrap()
+            .command;
+        let said: Vec<&str> = [PLANS, WAITS, BUILDS]
+            .into_iter()
+            .filter(|s| cmd.prompt.contains(s))
+            .collect();
+        assert_eq!(said, [want], "{what}: {}", cmd.prompt);
+        assert!(!cmd.prompt.contains('{'), "{what}: {}", cmd.prompt);
+        cmd
+    };
+    let approve = async || {
+        let d = rubato_server::plan_drafts::latest_drafts(
+            &h.app,
+            &rubato_server::kernel::tenancy::TenantId::default_tenant(),
+        )
+        .await
+        .unwrap()
+        .remove(0);
+        let r = h
+            .http
+            .post(format!(
+                "{}{}",
+                h.url,
+                rubato_protocol::approve::routes::PLAN_DRAFT_APPROVE
+            ))
+            .json(&serde_json::json!({
+                "repo": "m0x6A/rubato", "number": 3, "branch": BRANCH,
+                "plan_sha": d.summary.plan_sha, "summary": "",
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 201, "{}", r.text().await.unwrap());
+        r.json::<rubato_protocol::DraftApproveResponse>()
+            .await
+            .unwrap()
+    };
+
+    draft_on(&h, "m0x6A", BRANCH, 4.5).await;
+    told("a draft nobody approved", PLANS).await;
+    approve().await;
+    let cmd = told("approved, not handed off", WAITS).await;
+    assert_eq!(cmd.draft.expect("the approved revision comes along").rev, 1);
+    draft_on(&h, "m0x6A", BRANCH, 5.5).await;
+    told("changed after the approval", PLANS).await;
+
+    // The newest revision approved, and the handoff read at the branch head.
+    let a = approve().await;
+    told("the newest revision approved", WAITS).await;
+    let plan = |cap: &str| {
+        format!(
+            "---\nissue: m0x6A/rubato#3\nspend_cap_usd: {cap}\nattempt_limit: 7\napproved_by: \"{}\"\napproved_at: \"{}\"\napproved_sha: \"{}\"\n---\n## Affected parts\n| Node | Status | What changes | Seams |\n| --- | --- | --- | --- |\n| skill-rubato | affected | x | |\n",
+            a.approved_by,
+            a.approved_at
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            a.plan_sha
+        )
+    };
+    let on_branch = async |text: String, sha: &str| {
+        h.github.with(|g| {
+            let b = g.branches.get_mut("m0x6A/rubato").unwrap();
+            b.retain(|(n, _)| n != BRANCH);
+            b.push((BRANCH.into(), sha.into()));
+            g.files.insert(
+                (
+                    "m0x6A/rubato".into(),
+                    "docs/plans/3.md".into(),
+                    BRANCH.into(),
+                ),
+                text,
+            );
+        });
+        tasks::poll_once(&h.app).await.unwrap();
+    };
+    on_branch(plan("5.5"), "h1").await;
+    told("handed off", BUILDS).await;
+    on_branch(plan("9.5"), "h2").await;
+    told("edited on the branch after the handoff", PLANS).await;
 }
 
 /// ADR 0053, §D5: an older companion gets no draft in the command (it would drop the field

@@ -5,11 +5,12 @@
 //! calls [`deliver_to_launch`].
 
 use super::records::RubatoApproval;
+use crate::kernel::plan_approvals::PlanStanding;
 use crate::kernel::state::App;
 use crate::session_messages;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
-use rubato_protocol::{SessionMessageKind, SessionState, SessionStatus};
+use chrono::{DateTime, Duration, Utc};
+use rubato_protocol::{SessionMessageKind, SessionMessageState, SessionState, SessionStatus};
 use uuid::Uuid;
 
 /// Rubato's page for an approval, written into accepted ADRs and the link comment's record:
@@ -79,13 +80,36 @@ pub async fn deliver_to_launch(
     .await
 }
 
-/// A launch reported Started (ADR 0053, plan 122 §D5): the newest approval of the draft on its
-/// branch that still waits (current, owned by the launcher, not handed off, with no
-/// `plan_approved` open) goes to this launch first. A parked draft's approval reaches the next
-/// session of it this way.
+/// A launch reported Started (ADR 0053, plan 122 §D5): the approval of the draft on its branch
+/// that still waits (`standing`: the newest, current, owned by the launcher, not handed off) goes
+/// to this launch first, unless another session has it. A parked draft's approval reaches the
+/// next session of it this way, and so does one whose session ended before it ran the handoff.
 pub async fn on_launch_started(app: &App, launch_id: Uuid) {
     if let Err(e) = bind_waiting(app, launch_id).await {
         tracing::error!(rubato.launch_id = %launch_id, error = %format!("{e:#}"), "binding a waiting plan approval failed");
+    }
+}
+
+/// How long a `plan_approved` not typed yet may wait for its launch's session to show up before
+/// that launch counts as gone.
+const SESSION_SHOWS_UP_SECS: i64 = 120;
+
+/// Whether the session `m` went to is still there to run the handoff. The handoff itself is safe
+/// to run twice (a commit carrying the approval's id is only pushed again), so a session wrongly
+/// taken for gone costs a refusal and nothing more.
+fn still_with(app: &App, m: &session_messages::MessageRow) -> bool {
+    let now = app.clock.now();
+    let session = app
+        .latest_sessions()
+        .into_iter()
+        .find(|s| s.launch_id == Some(m.launch_id));
+    match session {
+        Some(s) => {
+            s.effective_status(now, app.config.limits.session_stale_secs) != SessionStatus::Ended
+        }
+        // Typed into a session no companion lists any more.
+        None if m.state == SessionMessageState::Delivered => false,
+        None => now - m.created_at < Duration::seconds(SESSION_SHOWS_UP_SECS),
     }
 }
 
@@ -97,27 +121,23 @@ async fn bind_waiting(app: &App, launch_id: Uuid) -> Result<()> {
         return Ok(());
     };
     let tenant = app.repo_tenant(&t.issue.repo)?;
-    let drafts = crate::plan_drafts::latest_drafts(app, &tenant).await?;
-    let mut waiting: Vec<RubatoApproval> = Vec::new();
-    for a in super::records::all(&app.db, &tenant).await? {
-        let current_owned = drafts.iter().any(|d| {
-            d.summary.draft_id == a.draft_id
-                && d.summary.plan_sha == a.plan_sha
-                && d.summary.owner.eq_ignore_ascii_case(&t.user)
-        });
-        let handed_off = a.handoff.as_ref().is_some_and(|h| h.outcome == "committed");
-        if a.issue == t.issue
-            && a.branch == branch
-            && current_owned
-            && !handed_off
-            && !session_messages::plan_approved_open(&app.db, &tenant, a.id).await?
-        {
-            waiting.push(a);
-        }
-    }
-    let Some(a) = waiting.into_iter().max_by_key(|a| a.approved_at) else {
+    let (PlanStanding::ApprovalWaits, Some(a)) =
+        super::standing::read(app, &tenant, &t.issue, branch, &t.user).await?
+    else {
         return Ok(());
     };
+    for m in session_messages::plan_approved_open(&app.db, &tenant, a.id).await? {
+        if still_with(app, &m) {
+            return Ok(());
+        }
+        tracing::warn!(
+            rubato.issue = %a.issue,
+            rubato.approval_id = %a.id,
+            rubato.launch_id = %m.launch_id,
+            state = m.state.name(),
+            "the session this plan approval went to is gone; it goes to the new launch"
+        );
+    }
     let plan_path = t
         .plan_path
         .clone()

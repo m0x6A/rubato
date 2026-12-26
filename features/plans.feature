@@ -49,7 +49,20 @@ Feature: Plans
     Given a settled draft plan
     When a teammate approves its newest revision in Rubato
     Then the session commits the plan once, with the approval record
-    And the issue gets one link comment from the approver
+
+  @plans.approval-linked-on-the-issue
+  Scenario: An approved plan on its branch is linked on the issue once
+    Given a plan approved in Rubato and committed to its branch with the approval record
+    When Rubato reads the branch
+    Then the issue gets one link comment from the approver
+
+  @plans.approved-while-parked
+  Scenario: A plan approved while no session runs reaches the branch as it was approved
+    Given a settled draft plan whose session has ended
+    And a person approves its newest revision in Rubato
+    When its owner starts a session on the issue
+    Then the session is told the plan is approved and leaves it as it is
+    And it commits the plan once, with the approval record
 
   @plans.import
   Scenario: A plan written outside Rubato becomes the importer's draft

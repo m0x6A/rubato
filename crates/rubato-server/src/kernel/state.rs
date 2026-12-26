@@ -143,6 +143,9 @@ pub struct AppState {
     /// Who a login is across tenants (ADR 0087, 0088): the composition root installs the
     /// tenancy adapter with `set_admission`; until then nobody is in a tenant.
     admission: std::sync::RwLock<Arc<dyn crate::kernel::admission::Admission>>,
+    /// Where a branch's plan stands (#405): the composition root installs `approve`'s adapter
+    /// with `set_plan_approvals`; until then every plan is open.
+    plan_approvals: std::sync::RwLock<Arc<dyn crate::kernel::plan_approvals::PlanApprovals>>,
     /// The token buckets and the bound on concurrent requests of `kernel::limits::guard`
     /// (ADR 0090). Per server, so one test's requests never spend another's tokens.
     pub limiter: crate::kernel::limits::Limiter,
@@ -223,6 +226,9 @@ impl AppState {
         Arc::new(Self {
             speech: std::sync::RwLock::new(speech),
             admission: std::sync::RwLock::new(Arc::new(crate::kernel::admission::Unwired)),
+            plan_approvals: std::sync::RwLock::new(Arc::new(
+                crate::kernel::plan_approvals::Unwired,
+            )),
             limiter: Default::default(),
             db,
             config: Arc::new(config),
@@ -388,6 +394,16 @@ impl AppState {
     /// The admission adapter, to call without holding the lock across an await.
     pub fn admission(&self) -> Arc<dyn crate::kernel::admission::Admission> {
         self.admission.read().unwrap().clone()
+    }
+
+    /// Install the plan approvals adapter (the composition root, at start; tests that need it).
+    pub fn set_plan_approvals(&self, a: Arc<dyn crate::kernel::plan_approvals::PlanApprovals>) {
+        *self.plan_approvals.write().unwrap() = a;
+    }
+
+    /// The plan approvals adapter, to call without holding the lock across an await.
+    pub fn plan_approvals(&self) -> Arc<dyn crate::kernel::plan_approvals::PlanApprovals> {
+        self.plan_approvals.read().unwrap().clone()
     }
 
     /// Replace the speech adapter: tests use a counting or blocking fake.
