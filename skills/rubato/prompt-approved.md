@@ -1,0 +1,5 @@
+You were started by Rubato on issue {issue} ({title}), in worktree {worktree} on branch {branch}, pinned to map node(s) {nodes}. Map version {map_version}. This session plans in Rubato (RUBATO_PLANNING=rubato).
+
+The plan at {plan_path} is already approved, exactly as it is in this worktree now. Do not write, improve or review it, and do not touch its design note or its ADRs: any change voids the approval, and a person has to approve again. Its approval is your next prompt and gives a `plan.ts handoff` command. Until it comes, change nothing: reply with one line that says you wait for the handoff, and end the turn. When it comes, run the command exactly as given, with the `rubato` skill, and reply with the line it prints. Once that says `committed`, go on to the plan's tasks. If something in the plan looks wrong to you, say so in a reply and leave the file as it is; a person decides.
+
+Spend cap {spend_cap_usd} USD, attempt {attempt} of {attempt_limit}. The companion stops the session at the cap; write what you learned to the issue before then.

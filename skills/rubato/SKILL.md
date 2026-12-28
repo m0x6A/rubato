@@ -188,6 +188,10 @@ plan and check it as in §1–§4. Then:
 - **Approval arrives as a prompt** that starts `Rubato: the plan for … was approved by …` and
   gives a `plan.ts handoff` command. Run it exactly as given, then reply with the
   `rubato.plan.handoff` line it prints. Never write the approval record yourself.
+- **The prompt says when the plan is approved already.** A session started on an approved plan is
+  told so. If the handoff is still to come, leave the plan, its design note and its ADRs exactly
+  as they are and wait for the command: one changed character voids the approval. If the plan is
+  handed off, go on to its tasks and do not plan again.
 
 `plan.ts handoff` writes `approved_by`, `approved_at` and `approved_sha` into the front matter,
 accepts each pinned ADR still at its blob (in the map repo only; elsewhere it lists them as

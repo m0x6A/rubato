@@ -352,6 +352,18 @@ describe("the two planning modes in the skill and the prompt (ADR 0053)", () => 
     expect(placeholders(read("prompt-rubato.md").replace("{plan_path}", "the plan"))).not.toEqual(placeholders(read("prompt.md")));
   });
 
+  it("a session on an approved plan is told to wait or to build, never to plan or review it (#405)", () => {
+    const plans = /write the plan at|size the track|Review:/;
+    for (const f of ["prompt-approved.md", "prompt-build.md"]) {
+      expect(placeholders(read(f)), f).toEqual(placeholders(read("prompt.md")));
+      expect(read(f), f).not.toMatch(plans);
+    }
+    expect(read("prompt-approved.md")).toContain("plan.ts handoff");
+    expect(read("prompt-build.md")).toContain("Do not plan again");
+    // Fails on purpose: the prompt such a session got before does tell it to plan.
+    expect(read("prompt-rubato.md")).toMatch(plans);
+  });
+
   it("the Rubato prompt hands off and comments nothing; the git prompt is as it was", () => {
     const rubato = read("prompt-rubato.md");
     for (const s of ["RUBATO_PLANNING=rubato", "plan.ts handoff", "first line `Review:`", "first line `Summary:`", "plan.ts adrs-pin", "uncommitted"]) {

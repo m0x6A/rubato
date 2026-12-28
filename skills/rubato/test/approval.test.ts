@@ -369,7 +369,7 @@ describe("install ships the wait (ADR 0035)", () => {
     install(to, false);
     const shipped = (d: string): string[] =>
       readdirSync(join(skill, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? shipped(join(d, e.name)) : [join(d, e.name)]));
-    const files = ["SKILL.md", "hooks.json", "prompt.md", "prompt-rubato.md", "decision-template.md", "review-template.md", "review-checklist.md", "local.example.yml", ...shipped("scripts")];
+    const files = ["SKILL.md", "hooks.json", "prompt.md", "prompt-rubato.md", "prompt-approved.md", "prompt-build.md", "decision-template.md", "review-template.md", "review-checklist.md", "local.example.yml", ...shipped("scripts")];
     for (const f of files) {
       expect(readFileSync(join(to, f)).equals(readFileSync(join(skill, f))), f).toBe(true);
     }

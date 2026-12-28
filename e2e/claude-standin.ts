@@ -5,10 +5,15 @@
  * command, the stdin JSON), writes the plan at the path named in the prompt, commits and
  * pushes it, writes a transcript with usage, then stays in the foreground.
  *
+ * In a session that plans in Rubato (`RUBATO_PLANNING=rubato`) it does what the prompt says and no
+ * more, as an agent would: told to write the plan, it writes it, or improves the one it finds, and
+ * leaves it uncommitted; told that the plan is approved or handed off, it touches nothing. A
+ * `plan.ts handoff` command typed into it is run with the installed skill.
+ *
  *   claude --session-id <uuid> --settings <hooks.json> --permission-mode <m> "<prompt>"
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const argv = process.argv.slice(2);
@@ -73,28 +78,64 @@ if (!issue) {
   log(`ERROR: no owner/name#number in prompt: ${prompt}`);
   process.exit(2);
 }
-const planPath = /plan at (\S+?),/.exec(prompt)?.[1] ?? "docs/plans/unknown.md";
+const inRubato = process.env["RUBATO_PLANNING"] === "rubato";
+const planPath = (inRubato ? /plan at (\S+)/ : /plan at (\S+?),/).exec(prompt)?.[1] ?? "docs/plans/unknown.md";
 const templates = process.env["RUBATO_STANDIN_PLANS"] ?? "";
 const templateFile = resolve(templates, `${issue.replace("/", "-").replace("#", "-")}.md`);
 sleep(pause);
-fire("PreToolUse", { tool_name: "Write", tool_input: { file_path: planPath } });
-mkdirSync(dirname(resolve(cwd, planPath)), { recursive: true });
-writeFileSync(resolve(cwd, planPath), readFileSync(templateFile, "utf8"));
-fire("PostToolUse", { tool_name: "Write", tool_input: { file_path: planPath }, tool_response: { ok: true } });
-usage(800, 1500);
-
-sleep(pause);
-fire("PreToolUse", { tool_name: "Bash", tool_input: { command: "git add && git commit && git push" } });
-const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=standin", "-c", "user.email=standin@acme.test", ...a], { cwd, encoding: "utf8" });
-git("add", planPath);
-git("commit", "-q", "-m", `Add plan for ${issue}`);
-git("push", "-q", "-u", "origin", "HEAD");
-fire("PostToolUse", { tool_name: "Bash", tool_input: { command: "git push" }, tool_response: { stdout: "pushed" } });
-usage(400, 200);
-
-sleep(pause);
-fire("Stop", { stop_hook_active: false, last_assistant_message: `Plan written to ${planPath} and pushed.` });
+if (inRubato) {
+  planInRubato();
+} else {
+  planInGit();
+}
 log("DONE");
+
+/** One turn of a session that plans in Rubato: the plan written or improved when asked to. */
+function planInRubato() {
+  const file = resolve(cwd, planPath);
+  if (!/write the plan at/.test(prompt)) {
+    log(`LEFT ${planPath}`);
+    fire("Stop", { stop_hook_active: false, last_assistant_message: "The plan is approved; I leave it as it is." });
+    return;
+  }
+  fire("PreToolUse", { tool_name: "Write", tool_input: { file_path: planPath } });
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, existsSync(file) ? `${readFileSync(file, "utf8").trimEnd()}\n\nReviewed again: one thing said more clearly.\n` : readFileSync(templateFile, "utf8"));
+  fire("PostToolUse", { tool_name: "Write", tool_input: { file_path: planPath }, tool_response: { ok: true } });
+  log(`WROTE ${planPath}`);
+  usage(800, 1500);
+  sleep(pause);
+  fire("Stop", { stop_hook_active: false, last_assistant_message: "Review: small — passed" });
+}
+
+/** The handoff as the skill's section 9 says: the command exactly as given, its line the reply. */
+function handOff(args: string): string {
+  const plan = resolve(process.env["HOME"] ?? "/", ".claude/skills/rubato/scripts/plan.ts");
+  const r = spawnSync("node", ["--experimental-strip-types", plan, "handoff", ...args.split(" ")], { cwd, encoding: "utf8" });
+  log(`HANDOFF exit=${r.status} ${r.stdout.trim()} ${r.stderr.trim().replaceAll("\n", " | ")}`);
+  return r.stdout.trim();
+}
+
+function planInGit() {
+  fire("PreToolUse", { tool_name: "Write", tool_input: { file_path: planPath } });
+  mkdirSync(dirname(resolve(cwd, planPath)), { recursive: true });
+  writeFileSync(resolve(cwd, planPath), readFileSync(templateFile, "utf8"));
+  fire("PostToolUse", { tool_name: "Write", tool_input: { file_path: planPath }, tool_response: { ok: true } });
+  usage(800, 1500);
+
+  sleep(pause);
+  fire("PreToolUse", { tool_name: "Bash", tool_input: { command: "git add && git commit && git push" } });
+  const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=standin", "-c", "user.email=standin@acme.test", ...a], { cwd, encoding: "utf8" });
+  git("add", planPath);
+  git("commit", "-q", "-m", `Add plan for ${issue}`);
+  git("push", "-q", "-u", "origin", "HEAD");
+  fire("PostToolUse", { tool_name: "Bash", tool_input: { command: "git push" }, tool_response: { stdout: "pushed" } });
+  usage(400, 200);
+
+  sleep(pause);
+  fire("Stop", { stop_hook_active: false, last_assistant_message: `Plan written to ${planPath} and pushed.` });
+}
+
 // What is typed into the pane is a prompt, as in Claude Code: a paste may come in pieces, so a
 // quiet moment ends it. Each prompt is one turn, logged so the run can count what arrived.
 let typed = "";
@@ -108,7 +149,8 @@ process.stdin.on("data", (d) => {
     if (said) {
       log(`SAID ${JSON.stringify(said)}`);
       fire("UserPromptSubmit", { prompt: said });
-      fire("Stop", { stop_hook_active: false, last_assistant_message: "Understood." });
+      const command = /plan\.ts handoff (.+?)\. Then reply/.exec(said)?.[1];
+      fire("Stop", { stop_hook_active: false, last_assistant_message: command ? handOff(command) : "Understood." });
     }
   }, 300);
 });

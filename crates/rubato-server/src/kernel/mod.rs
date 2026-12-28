@@ -1,6 +1,6 @@
 //! Leaf infrastructure every slice may use: configuration, telemetry, the storage connection,
 //! the shared state holder, cookie signing, the request-error helper, the GitHub port and the
-//! admission port that lets `auth` reach tenancy without naming it.
+//! ports that let `auth` reach tenancy and `launch` reach the approvals without naming them.
 //! The kernel names no slice (ADR 0015, design D2).
 
 pub mod admission;
@@ -9,6 +9,7 @@ pub mod db;
 pub mod github;
 pub mod http;
 pub mod limits;
+pub mod plan_approvals;
 pub mod purge;
 pub mod secrets;
 pub mod signer;

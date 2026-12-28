@@ -9,6 +9,14 @@ pub const PROMPT_TEMPLATE: &str = include_str!("../../../../skills/rubato/prompt
 /// review and summary are replies, and the approval arrives as a prompt to hand off.
 pub const RUBATO_PROMPT_TEMPLATE: &str = include_str!("../../../../skills/rubato/prompt-rubato.md");
 
+/// The prompt of a session started on a plan that is approved and not on its branch yet (#405):
+/// touch nothing, and wait for the handoff command.
+pub const APPROVED_PROMPT_TEMPLATE: &str =
+    include_str!("../../../../skills/rubato/prompt-approved.md");
+
+/// The prompt of a session started on a plan whose approval is on the branch (#405): build it.
+pub const BUILD_PROMPT_TEMPLATE: &str = include_str!("../../../../skills/rubato/prompt-build.md");
+
 /// The prompt of a person's lead agent (ADR 0072): the fleet tools, their boundary, and that
 /// approval waits for a person.
 pub const LEAD_PROMPT_TEMPLATE: &str = include_str!("../../../../skills/rubato/prompt-lead.md");

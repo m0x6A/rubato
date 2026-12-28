@@ -814,6 +814,183 @@ async fn a_waiting_approval_goes_to_the_next_launch_of_the_draft() {
     );
 }
 
+/// #405: an approval typed into a session that ended before it ran the handoff goes to the next
+/// session of the draft; while the first is there, only it has it.
+#[tokio::test]
+async fn an_approval_typed_into_a_session_that_ended_goes_to_the_next_launch() {
+    let h = harness().await;
+    let text = plan_text("one");
+    mirror(&h, &text).await;
+    h.app.set_sessions(h.companion, vec![idle_session(&h)]);
+    approve_as(&h, "teammate", &text).await;
+    assert_eq!(messages_of(&h, h.launch).await.len(), 1);
+    let state = async |s: &str| {
+        sqlx::query("UPDATE session_messages SET state = ?, created_at = ?")
+            .bind(s)
+            .bind(ts(Utc::now() - Duration::minutes(10)))
+            .execute(&h.app.db)
+            .await
+            .unwrap();
+    };
+    let mut next = 20;
+    let mut bound = async || {
+        next += 1;
+        let launch = Uuid::from_u128(next);
+        insert_launch(&h.app, launch, h.companion, &issue()).await;
+        super::on_launch_started(&h.app, launch).await;
+        let n = messages_of(&h, launch).await.len();
+        sqlx::query("DELETE FROM session_messages WHERE launch_id = ?")
+            .bind(launch.to_string())
+            .execute(&h.app.db)
+            .await
+            .unwrap();
+        n
+    };
+    state("delivered").await;
+    assert_eq!(bound().await, 0, "the first session is idle and has it");
+    let mut ended = idle_session(&h);
+    ended.status = SessionStatus::Ended;
+    h.app.set_sessions(h.companion, vec![ended]);
+    assert_eq!(bound().await, 1, "it ended without a handoff");
+    h.app.set_sessions(h.companion, vec![]);
+    assert_eq!(bound().await, 1, "no companion lists it any more");
+    state("queued").await;
+    assert_eq!(bound().await, 1, "its session never showed up");
+}
+
+/// #405: the one reading behind the launch prompt and the bound approval.
+#[test]
+fn where_a_plan_stands() {
+    use super::standing::standing;
+    use crate::kernel::plan_approvals::PlanStanding::{ApprovalWaits, HandedOff, Open};
+    use crate::plan_drafts::LatestDraft;
+    let draft = |a: &RubatoApproval, sha: &str, bundle: &str| LatestDraft {
+        issue: a.issue.clone(),
+        summary: serde_json::from_value(serde_json::json!({
+            "draft_id": a.draft_id, "branch": a.branch, "owner": OWNER, "rev": 1,
+            "at": Utc::now(), "plan_sha": sha, "bundle_hash": bundle, "live": false,
+        }))
+        .unwrap(),
+        plan: None,
+        conflict: None,
+    };
+    let fresh = approval(1, "s1", None);
+    let committed = approval(1, "s1", Some("committed"));
+    let failed = approval(1, "s1", Some("push_failed"));
+    let mut later = approval(1, "s2", None);
+    later.id = Uuid::from_u128(50);
+    later.approved_at = fresh.approved_at + Duration::minutes(5);
+    let same = [draft(&fresh, "s1", "b")];
+    // Within one second the later revision is the newer approval, whatever the ids say.
+    let mut second = approval(1, "s2", None);
+    (second.id, second.rev) = (Uuid::from_u128(0), 2);
+    let newest = [draft(&second, "s2", "b")];
+    type Case<'a> = (
+        &'a str,
+        Vec<RubatoApproval>,
+        &'a [LatestDraft],
+        Vec<PlanRow>,
+        &'a str,
+        crate::kernel::plan_approvals::PlanStanding,
+    );
+    let cases: Vec<Case> = vec![
+        ("no approval", vec![], &same, vec![], OWNER, Open),
+        (
+            "waits",
+            vec![fresh.clone()],
+            &same,
+            vec![],
+            OWNER,
+            ApprovalWaits,
+        ),
+        (
+            "owner's case",
+            vec![fresh.clone()],
+            &same,
+            vec![],
+            "M0X6A",
+            ApprovalWaits,
+        ),
+        (
+            "not the owner",
+            vec![fresh.clone()],
+            &same,
+            vec![],
+            "teammate",
+            Open,
+        ),
+        (
+            "the push failed",
+            vec![failed],
+            &same,
+            vec![],
+            OWNER,
+            ApprovalWaits,
+        ),
+        (
+            "approved twice in one second",
+            vec![second.clone(), fresh.clone()],
+            &newest,
+            vec![],
+            OWNER,
+            ApprovalWaits,
+        ),
+        (
+            "an earlier approval",
+            vec![fresh.clone(), later],
+            &same,
+            vec![],
+            OWNER,
+            Open,
+        ),
+        (
+            "reported committed",
+            vec![committed],
+            &same,
+            vec![],
+            "teammate",
+            HandedOff,
+        ),
+        (
+            "on the branch",
+            vec![fresh.clone()],
+            &[],
+            vec![handed_off(&fresh, "s1")],
+            OWNER,
+            HandedOff,
+        ),
+        (
+            "edited there since",
+            vec![fresh.clone()],
+            &same,
+            vec![handed_off(&fresh, "s9")],
+            OWNER,
+            Open,
+        ),
+    ];
+    for (what, approvals, drafts, plans, user, want) in &cases {
+        let got = standing(approvals, drafts, plans, &fresh.issue, &fresh.branch, user).0;
+        assert_eq!(got, *want, "{what}");
+    }
+    for (what, sha, bundle) in [
+        ("the plan changed", "s9", "b"),
+        ("a design note changed", "s1", "b9"),
+    ] {
+        let d = [draft(&fresh, sha, bundle)];
+        let got = standing(
+            std::slice::from_ref(&fresh),
+            &d,
+            &[],
+            &fresh.issue,
+            &fresh.branch,
+            OWNER,
+        )
+        .0;
+        assert_eq!(got, Open, "{what}");
+    }
+    println!("checked {} standings", cases.len() + 2);
+}
+
 /// A handoff that refused because the bundle or a pinned ADR changed wrote nothing and leaves an
 /// approval of an earlier version: not overdue, nothing to page. An approval superseded by a
 /// newer one of the same branch is never overdue either; only the newer one can be.

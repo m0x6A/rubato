@@ -9,6 +9,8 @@
 //! - The handoff (ADR 0055, §D7): the companion's handoff report recorded on the approval; the
 //!   plan at the branch head compared with the record each tick; the link comment posted once as
 //!   the approver; the findings and gauges of a handoff that did not happen.
+//! - Where a branch's plan stands (`kernel::plan_approvals`), which `launch` asks before it says
+//!   to a session whether to plan, wait or build (#405).
 //! - The merged list of approvals, comments filtered by the cutover plus Rubato approvals, that
 //!   the overview and the composition root's `BranchPrefs` read.
 //!
@@ -26,6 +28,7 @@ mod links;
 mod merged;
 mod reconcile;
 mod records;
+mod standing;
 mod store;
 
 #[cfg(test)]
@@ -45,3 +48,4 @@ pub use link::{
 pub use merged::{Approvals, approvals, merge, record_of};
 pub use reconcile::{OPENING_LIMIT_SECS, reconcile};
 pub use records::{HandoffFacts, RubatoApproval};
+pub use standing::PlanApprovals;

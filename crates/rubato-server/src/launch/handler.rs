@@ -1,11 +1,13 @@
 //! `POST /api/launch`: start a session on an issue through one of the caller's own companions.
 
 use super::prompt::{
-    LEAD_PROMPT_TEMPLATE, PROMPT_TEMPLATE, RUBATO_PROMPT_TEMPLATE, is_slug, render_prompt, slugify,
+    APPROVED_PROMPT_TEMPLATE, BUILD_PROMPT_TEMPLATE, LEAD_PROMPT_TEMPLATE, PROMPT_TEMPLATE,
+    RUBATO_PROMPT_TEMPLATE, is_slug, render_prompt, slugify,
 };
 use super::store;
 use crate::auth::CurrentUser;
 use crate::kernel::http::internal;
+use crate::kernel::plan_approvals::PlanStanding;
 use crate::kernel::state::App;
 use crate::kernel::tenancy::WsKey;
 use crate::{github_poll, pairing, pins, plan_drafts, plans};
@@ -269,10 +271,20 @@ pub async fn start(
         app.config.comment_approvals_until.is_some(),
         &app.capabilities(companion.companion_id),
     );
-    let template = match (req.role, planning) {
-        (LaunchRole::Lead, _) => LEAD_PROMPT_TEMPLATE,
-        (_, PlanningMode::Rubato) => RUBATO_PROMPT_TEMPLATE,
-        (_, PlanningMode::Git) => PROMPT_TEMPLATE,
+    // A session told to plan reviews and improves the plan it finds; on an approved one that
+    // voids the approval before the handoff is typed (#405).
+    let standing = app
+        .plan_approvals()
+        .standing(app, t, &req.issue, &branch, user)
+        .await
+        .map_err(|e| (internal(SLICE, e), String::new()))?;
+    let template = match (req.role, standing, planning) {
+        (LaunchRole::Lead, _, _) => LEAD_PROMPT_TEMPLATE,
+        (_, PlanStanding::HandedOff, _) => BUILD_PROMPT_TEMPLATE,
+        (_, PlanStanding::ApprovalWaits, PlanningMode::Rubato) => APPROVED_PROMPT_TEMPLATE,
+        (_, _, PlanningMode::Rubato) => RUBATO_PROMPT_TEMPLATE,
+        // Nothing can type the handoff here, so a waiting approval stays for a later session.
+        (_, _, PlanningMode::Git) => PROMPT_TEMPLATE,
     };
     let command = LaunchCommand {
         id: Uuid::new_v4(),
@@ -316,7 +328,7 @@ pub async fn start(
             "companion disconnected while launching".into(),
         ));
     }
-    tracing::info!(launch_id = %command.id, rubato.issue = %command.issue, rubato.user = %user, companion = %companion.companion_id, planning = command.planning.name(), "{}", span::LAUNCH);
+    tracing::info!(launch_id = %command.id, rubato.issue = %command.issue, rubato.user = %user, companion = %companion.companion_id, planning = command.planning.name(), plan = standing.name(), "{}", span::LAUNCH);
     app.notify_in(t, "launch");
     Ok(LaunchResponse {
         command,

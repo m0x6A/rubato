@@ -18,6 +18,13 @@ Feature: Starting a session
     Then the companion starts Claude Code in a worktree on the issue's branch
     And the session's hooks report to the server, through to its Stop hook
 
+  @launch.on-a-handed-off-plan
+  Scenario: A session started on an approved plan builds it instead of planning again
+    Given an approved plan on its branch with the approval record
+    When its owner starts another session on the issue
+    Then the session is told to build the plan, not to write it
+    And the plan on the branch is still as it was approved
+
   @launch.spend-cap-stops
   Scenario: A session that reaches its spend cap is stopped and the issue is Blocked
     Given a session launched with a spend cap from the plan
